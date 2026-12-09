@@ -55,7 +55,7 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
       - [3.3.3.1 `istdreceiver`](#3331-istdreceiver)
       - [3.3.3.2 `istdsubscription`](#3332-istdsubscription)
     - [3.3.4 Event Data](#334-event-data)
-      - [`data`](#data)
+      - [3.3.4.1 `data`](#3341-data)
   - [3.4 Schema's](#34-schemas)
 - [4. Verzending](#4-verzending)
   - [4.1 HTTP-transport](#41-http-transport)
@@ -67,6 +67,10 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
     - [4.3.2 Ongeldige situatie](#432-ongeldige-situatie)
     - [4.3.3 Herhaalde aflevering en dubbele CloudEvents](#433-herhaalde-aflevering-en-dubbele-cloudevents)
 - [5. Implementatie](#5-implementatie)
+  - [5.1 Wat verandert](#51-wat-verandert)
+  - [5.2 Uitgangspunten voor de overgang](#52-uitgangspunten-voor-de-overgang)
+  - [5.3 Randvoorwaarden](#53-randvoorwaarden)
+  - [5.4 Open punten voor het wijzigingsverzoek](#54-open-punten-voor-het-wijzigingsverzoek)
 - [6. Mapping `eventType` en `type`](#6-mapping-eventtype-en-type)
   - [6.1 Vanuit Bemiddelingsregister:](#61-vanuit-bemiddelingsregister)
   - [6.2 Vanuit Indicatieregister:](#62-vanuit-indicatieregister)
@@ -388,9 +392,9 @@ Het domein geeft aan volgens welke afspraken (bijv. de iWlz) het event is opgest
 
 Deze opbouw maakt het mogelijk om op prefix te filteren, bijvoorbeeld `nl.istandaarden.iwlz.` voor alle events volgens de iWlz-afspraken, of `nl.istandaarden.iwlz.indicatie.` voor alle iWlz-events die betrekking hebben op het indicatieregister.
 
-> [!CAUTION]
+> [!NOTE]
 > 
-> Formeel hoort de ontvanger niet in het CloudEvent-type, dit is in de specificatie van de huidige notificatie eventType wel het geval. De mapping van `eventType` naar `type` is daardoor niet één-op-één: eventtypen die alleen in ontvanger verschillen krijgen hetzelfde `type`. De ontvanger wordt vastgelegd in [`istdreceiver`](#3331-istdreceiver).
+> De ontvanger hoort niet in de samenstelling van het CloudEvent-`type`, dit is in de specificatie van de huidige notificatie eventType wel het geval. De mapping van `eventType` naar `type` is daardoor niet één-op-één: eventtypen die alleen in ontvanger verschillen krijgen hetzelfde `type`. De ontvanger wordt vastgelegd in [`istdreceiver`](#3331-istdreceiver).
 
 De volledige mapping van de huidige notificatie-`eventType` en het CloudEvents-`type` staat in [hoofdstuk 6](#6-mapping-eventtype-en-type). CloudEvents-type zal als attribuut worden toegevoegd aan de notificatiebeschrijving.
 
@@ -440,7 +444,7 @@ Zie [NL GOV profile for CloudEvents - §3.4.1 datacontenttype](https://gitdocume
 #### 3.3.2.2 `dataschema`
 
 **Doel**  
-Verwijst naar het schema waaraan de gegevens in `data` voldoen, zodat de ontvanger de inhoud kan valideren. Het schema bevat ook de toelichting dat [`id`](#3311-id) een random waarde is zonder documentwaarde, zoals het NL GOV-profiel vraagt.
+Verwijst naar het schema waaraan de gegevens in `data` voldoen, zodat de ontvanger de inhoud kan valideren. Het schema bevat ook de toelichting dat [`id`](#3311-id) een random waarde is zonder documentwaarde, zoals het NL GOV-profiel dat vereist.
 
 **Attribuut**
 | Naam | Type | Verplicht |
@@ -482,7 +486,7 @@ Het moment waarop het CloudEvent is aangemaakt, als tijdstempel volgens RFC 3339
 **Toelichting**  
 In de huidige specificatie van de notificatie en de melding is `timestamp` gedefinieerd als respectievelijk "Tijdstip waarop de notificatie is aangemaakt" en "Tijdstip waarop de melding is aangemaakt". Dit kan anders zijn dan het moment van de gebeurtenis zelf (bijvoorbeeld de registratie van een nieuwe indicatie). Bovendien kan één CloudEvent via `subjectList` betrekking hebben op meerdere records. `time` zegt daarom **niets** over het werkelijke moment van de onderliggende gebeurtenis. Dit sluit aan op het NL GOV-profiel, dat het tijdstip van vastleggen voorschrijft en vraagt de betekenis van `time` te documenteren.
 
-`time` is niet bedoeld om een strikte volgorde van CloudEvents te garanderen. Is dat in de toekomst nodig, dan biedt het NL GOV-profiel daarvoor het attribuut `sequence`.
+`time` is dus niet bedoeld om een strikte volgorde van de gebeurtenis zelf te garanderen (hiervoor biedt het NL GOV-profiel  het attribuut `sequence`).
 
 **Voorbeeld**
 ```json
@@ -537,7 +541,7 @@ De abonnementsID die bij het afsluiten van het abonnement is uitgegeven, in de v
 
 ### 3.3.4 Event Data
 
-#### `data`
+#### 3.3.4.1 `data`
 
 **Doel**  
 Bevat de inhoud van de notificatie of melding: de records waarop de gebeurtenis betrekking heeft en, bij een melding, de foutcodes en eventueel de melder.
@@ -573,11 +577,11 @@ Huidige notificatie:
 }
 ```
 
-Dit hele JSON-object *kan* in `data` worden geplaatst, maar dan zitten er een aantal redundante gegevens in het object. 
+Dit hele JSON-object *kan* in `data` worden geplaatst, maar dan zitten er een aantal redundante gegevens in het `data` object. 
 
 **JSON-object minimaliseren**
 
-Een aantal van de attributen in het notificatie/melding JSON-object zitten ook al in de CloudEvent-header en kunnen daarom worden vervangen door een CloudEvent-attribuut: 
+Een aantal van de attributen in het huidige notificatie/melding JSON-object zitten ook in de CloudEvent-header en worden vervangen door een CloudEvent-attribuut: 
 
 | Notificatie of Melding attribuut | Vervangen door CloudEvents met |
 | :------------------------------ | :---------------------------- |
@@ -814,9 +818,7 @@ De zorgaanbieder ontvangt hiermee twee notificaties. Elk CloudEvent in de batch 
 
 De CloudEvents HTTP-binding specificatie schrijft geen specifieke response methode voor en wijst daarvoor naar de gebruikelijke HTTP-conventies. 
 
-> [!WARNING]
-> De hier beschreven response geldt voornamelijk voor de resource-server. Het verkeer verloopt altijd via een PEP. De PEP die controleert op de autorisatie kan ook een afzonderlijke HTTP response genereren. Bijvoorbeeld als de verzender niet gerechtigd is het type notificatie te versturen (Bijvoorbeeld het zorgkantoor verstuurt een notificatie met betrekking tot een nieuwe indicatie). De mogelijk HTTP response vanuit de PEP op een CloudEvents zal in een andere RFC met betrekking tot autorisatie en de introductie van AuthZEN worden beschreven.
-> 
+De hier beschreven response geldt voornamelijk voor de resource-server. Het verkeer verloopt altijd via een PEP. De PEP die controleert op de autorisatie kan ook een afzonderlijke HTTP response genereren. Bijvoorbeeld als de verzender niet gerechtigd is het type notificatie te versturen (Bijvoorbeeld het zorgkantoor verstuurt een notificatie met betrekking tot een nieuwe indicatie). De mogelijk HTTP response vanuit de PEP op een CloudEvents zal in een andere RFC met betrekking tot autorisatie en de introductie van AuthZEN worden beschreven.
 
 
 ### 4.3.1 Geldige situatie
@@ -847,7 +849,7 @@ Voorbeeld succesvol response op GraphQL notificatie:
 }
 ```
 
-In het geval van de op CloudEvents gebaseerde notificatie zit de `notificatieID` al in de POST body als [`id`](#3311-id). De bepaling van de identificatie verschuift daarmee naar de verzender in plaats van de ontvanger!
+In het geval van de op CloudEvents gebaseerde notificatie zit de `notificatieID` al in de POST body als [`id`](#3311-id). De bepaling van de identificatie verschuift daarmee naar de verzender in plaats van de ontvanger.
 
 
 
@@ -898,22 +900,44 @@ Herhaalde pogingen gebeuren met een oplopende wachttijd tussen de pogingen (expo
 
 # 5. Implementatie
 
-De beschrijving van de implementatie van of overgang naar CloudEvents is GEEN onderdeel van deze Request for Comment. Dit zal onderdeel zijn van het wijzigingsverzoek voor in gebruikname van CloudEvents in het Netwerkmodel. 
+De implementatiestrategie en de planning van de overgang naar CloudEvents zijn **geen** onderdeel van deze Request for Comment. Die worden uitgewerkt in het wijzigingsverzoek voor de ingebruikname van CloudEvents in het Netwerkmodel. Deze paragraaf legt vast wat er verandert, welke uitgangspunten en randvoorwaarden daarbij gelden, en welke punten het wijzigingsverzoek nog moet invullen.
 
-In het kort hieronder een aantal benodigde veranderingen (niet volledig):
+## 5.1 Wat verandert
 
-1. GraphQL mutation vervangen met CloudEvents (envelop)
-   1. eventType in de notificatie vervangen met CloudEvent.type
-   2. timestamp in de notificatie vervangen met CloudEvent.time
-2. GraphQL server endpoint vervangen door CloudEvents endpoint. Nu worden de notificaties en meldingen (vermoedelijk) aan het register endpoint verzonden. 
-3. Als een notificatieID of meldingID apart nodig blijkt dan moet de CloudEvents body daarop aangepast worden
+1. De GraphQL-mutations `zendNotificatie` en `zendMelding` worden vervangen door een CloudEvent (structured content mode, `application/cloudevents+json`).
+2. Het GraphQL-endpoint waarop notificaties en meldingen nu als mutation worden ontvangen, wordt vervangen door een endpoint dat CloudEvents ontvangt via HTTP POST. Het raadplegen van gegevens blijft via GraphQL verlopen.
+3. De velden van de huidige notificatie en melding gaan over naar CloudEvents-attributen volgens de mappingtabel in [3.3.4](#334-event-data):
+   - `afzenderID`/`afzenderIDType` naar `source`;
+   - `ontvangerID`/`ontvangerIDType` naar `istdreceiver`;
+   - `ontvangerKenmerk` naar `istdsubscription` (vrijwillige notificatie) of `data.melder` (melding);
+   - `eventType` naar `type` (zie [6. Mapping](#6-mapping-eventtype-en-type));
+   - `timestamp` naar `time`.
+4. De identificatie van een notificatie of melding wordt door de verzender bepaald (`id`) in plaats van door de ontvanger (`notificatieID` of `meldingID`).
+5. Verzenders en ontvangers ondersteunen de afspraken over response, herhaalde aflevering en duplicaten uit [4.3](#43-response).
 
-Wanneer de implementatiestrategie is bepaald zal de lijst verder aangevuld worden.
+## 5.2 Uitgangspunten voor de overgang
+
+- De overgang **MOET** zo worden ingericht dat er geen notificaties of meldingen verloren gaan of dubbel worden verwerkt.
+- Het wijzigingsverzoek kiest tussen één overstapmoment voor het hele netwerk of een overgangsperiode waarin beide formaten naast elkaar worden ondersteund. Bij een overgangsperiode **MOET** voor elke combinatie van verzender en ontvanger eenduidig vastliggen welk formaat wordt gebruikt.
+- Silvester, de tijdelijke voorziening voor de overgangsfase, wordt in de overgang meegenomen.
+- De eerste versie van de schema's (`v1.0`) wordt gepubliceerd voordat deelnemers overgaan. Latere wijzigingen volgen de afspraken over versiebeheer in [3.4](#34-schemas).
+
+## 5.3 Randvoorwaarden
+
+- De schema's zijn gepubliceerd en bereikbaar op `https://istandaarden.github.io/generiek/cloudevents/v1.0/`.
+- De PEP kan de body van een CloudEvent in structured content mode lezen en autoriseert op `source`, `type` en `istdreceiver`.
+- De afspraken over autorisatie van CloudEvents zijn afgestemd met de RFC over autorisatie en de introductie van AuthZEN.
+
+## 5.4 Open punten voor het wijzigingsverzoek
+
+- De bewaartermijn voor ontvangen combinaties van `source` en `id`, het maximale aantal herhaalde pogingen en de vervolgactie daarna (zie [4.3.3](#433-herhaalde-aflevering-en-dubbele-cloudevents)).
+- Of het bundelen van CloudEvents (`application/cloudevents-batch+json`, zie [4.2.2](#422-applicationcloudevents-batchjson)) in de eerste release wordt ondersteund.
+- Het moment waarop het CIZ overgaat van `kvk` naar `oin` als organisatie-identifier, en de gevolgen daarvan voor `source`, `istdreceiver` en de autorisatieregels.
 
 
 # 6. Mapping `eventType` en `type`
 
-Notificatie eventtype : CloudEvents type 
+Mapping Notificatie `eventtype` : CloudEvents `type` 
 
 ## 6.1 Vanuit Bemiddelingsregister:
 | Notificatie eventtype                                          | CloudEvents type                                                                   |
