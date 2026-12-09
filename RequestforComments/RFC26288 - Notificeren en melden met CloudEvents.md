@@ -2,17 +2,17 @@
 
 # RFC26288 - Notificeren en melden met CloudEvents
 
-_versie 0.5 d.d 19-11-2026_
+*Request for Comment RFC26288 - Notificeren en melden met CloudEvents - versie 0.6 d.d 09-12-2026*
 
 ## Samenvatting
 
 ### Huidige situatie
 
-De notificaties en meldingen worden op dit moment via GraphQL geregeld zoals beschreven in het [Afsprakenstelsel iWlz > Notificeren en Melden](https://istandaarden.github.io/Afsprakenstelsel-iWlz/current/applicatie/diensten/notificeren-en-melden/).
+De notificaties en meldingen worden op dit moment via GraphQL geregeld zoals beschreven in het [Afsprakenstelsel iWlz > Diensten > Notificeren en Melden](https://istandaarden.github.io/Afsprakenstelsel-iWlz/current/applicatie/diensten/notificeren-en-melden/).
 
 ### Beoogde situatie
 
-Deze RFC beschrijft de voorgestelde overstap van het huidige GraphQL-systeem voor notificaties en meldingen naar een event-driven architectuur (EDA) met behulp van CloudEvents. Deze wijziging is bedoeld om de interoperabiliteit, schaalbaarheid en flexibiliteit van het notificatiesysteem binnen het Netwerkmodel te verbeteren.
+Deze RFC beschrijft de overstap van het huidige GraphQL-formaat voor notificaties en meldingen naar CloudEvents, een open standaard voor het beschrijven van events, volgens het NL GOV-profiel voor CloudEvents. Een gestandaardiseerd berichtformaat maakt notificeren en melden eenduidiger en beter uitwisselbaar, ook bij verbreding van het netwerkmodel naar andere (zorg)domeinen zoals de iWmo. Daarnaast legt het de basis voor een abonnementendienst en een notificatiecatalogus, die nu nog ontbreken in het netwerkmodel.
 
 ### Status RFC
 
@@ -27,31 +27,45 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
     - [Status RFC](#status-rfc)
   - [Inhoudsopgave](#inhoudsopgave)
 - [1. Inleiding](#1-inleiding)
-    - [1.1 Relatie andere RFC](#11-relatie-andere-rfc)
+  - [1.1 Relatie andere RFC](#11-relatie-andere-rfc)
+  - [1.2 Waarom overstappen op CloudEvents](#12-waarom-overstappen-op-cloudevents)
+    - [1.2.1 Beperkingen van de huidige GraphQL-mutation](#121-beperkingen-van-de-huidige-graphql-mutation)
+    - [1.2.2 Wat CloudEvents oplevert](#122-wat-cloudevents-oplevert)
+    - [1.2.3 Verbreding naar andere domeinen](#123-verbreding-naar-andere-domeinen)
+    - [1.2.4 Basis voor een abonnementendienst en een eventtypecatalogus](#124-basis-voor-een-abonnementendienst-en-een-eventtypecatalogus)
+    - [1.2.5 Overwogen alternatieven](#125-overwogen-alternatieven)
+    - [1.2.6 Wat de overstap niet is](#126-wat-de-overstap-niet-is)
 - [2. Huidige situatie GraphQL](#2-huidige-situatie-graphql)
-    - [Huidige Situatie](#huidige-situatie-1)
-      - [Voorbeeld Notificatie GraphQL](#voorbeeld-notificatie-graphql)
+  - [Huidige Situatie](#huidige-situatie-1)
+    - [Voorbeeld Notificatie GraphQL](#voorbeeld-notificatie-graphql)
 - [3. CloudEvents](#3-cloudevents)
   - [3.1 Introductie](#31-introductie)
   - [3.2 NL-GOV Specificatie](#32-nl-gov-specificatie)
-    - [3.2.1 Vulling *verplichte* Context Attributes voor iWlz Netwerkmodel](#321-vulling-verplichte-context-attributes-voor-iwlz-netwerkmodel)
-      - [3.2.1.1 `id`](#3211-id)
-      - [3.2.1.2 `source`](#3212-source)
-      - [3.2.1.3 `specversion`](#3213-specversion)
-      - [3.2.1.4 `type`](#3214-type)
-    - [3.2.2 Vulling *optionele* Context Attributes voor Netwerkmodel](#322-vulling-optionele-context-attributes-voor-netwerkmodel)
-      - [3.2.2.1 `datacontenttype`](#3221-datacontenttype)
-      - [3.2.2.2 `dataschema`](#3222-dataschema)
-      - [3.2.2.3 `time`](#3223-time)
-    - [3.2.3 Event Data](#323-event-data)
+  - [3.3 CloudEvents Netwerkmodel profiel](#33-cloudevents-netwerkmodel-profiel)
+    - [3.3.1 Vulling *verplichte* Context Attributes voor iWlz Netwerkmodel](#331-vulling-verplichte-context-attributes-voor-iwlz-netwerkmodel)
+      - [3.3.1.1 `id`](#3311-id)
+      - [3.3.1.2 `source`](#3312-source)
+      - [3.3.1.3 `specversion`](#3313-specversion)
+      - [3.3.1.4 `type`](#3314-type)
+    - [3.3.2 Vulling *optionele* Context Attributes voor Netwerkmodel](#332-vulling-optionele-context-attributes-voor-netwerkmodel)
+      - [3.3.2.1 `datacontenttype`](#3321-datacontenttype)
+      - [3.3.2.2 `dataschema`](#3322-dataschema)
+      - [3.3.2.3 `time`](#3323-time)
+    - [3.3.3 Extension Context Attributes Netwerkmodel](#333-extension-context-attributes-netwerkmodel)
+      - [3.3.3.1 `istdreceiver`](#3331-istdreceiver)
+      - [3.3.3.2 `istdsubscription`](#3332-istdsubscription)
+    - [3.3.4 Event Data](#334-event-data)
+      - [`data`](#data)
+  - [3.4 Schema's](#34-schemas)
 - [4. Verzending](#4-verzending)
   - [4.1 HTTP-transport](#41-http-transport)
   - [4.2 Content-Type](#42-content-type)
-    - [4.2.1 `cloudevents+json`](#421-cloudeventsjson)
-    - [4.2.2 `application/cloudevents-batch+json` (toekomstig?)](#422-applicationcloudevents-batchjson-toekomstig)
+    - [4.2.1 `application/cloudevents+json`](#421-applicationcloudeventsjson)
+    - [4.2.2 `application/cloudevents-batch+json`](#422-applicationcloudevents-batchjson)
   - [4.3 Response](#43-response)
     - [4.3.1 Geldige situatie](#431-geldige-situatie)
     - [4.3.2 Ongeldige situatie](#432-ongeldige-situatie)
+    - [4.3.3 Herhaalde aflevering en dubbele CloudEvents](#433-herhaalde-aflevering-en-dubbele-cloudevents)
 - [5. Implementatie](#5-implementatie)
 - [6. Mapping `eventType` en `type`](#6-mapping-eventtype-en-type)
   - [6.1 Vanuit Bemiddelingsregister:](#61-vanuit-bemiddelingsregister)
@@ -72,7 +86,7 @@ Zowel de notificatie als de foutmelding zijn dus berichten die bedoeld zijn om d
 Voor het doorgeven van een gebeurtenis (event) bestaat er CloudEvents waarvoor een CloudEvent-NL profiel bestaat dat geïmplementeerd kan worden voor een uniforme berichtgeving in Nederland.
 
 
-### 1.1 Relatie andere RFC
+## 1.1 Relatie andere RFC
 
 | RFC | onderwerp | relatie* | toelichting | issue |
 | --- | --- | --- | --- | --- |
@@ -81,19 +95,84 @@ Voor het doorgeven van een gebeurtenis (event) bestaat er CloudEvents waarvoor e
 > [!caution]
 > RFC0008 - Notificaties is inmiddels verwerkt in het Afsprakenstelsel iWlz en daarna is de RFC niet meer bijgehouden. Ga voor een actueel inzicht in Notificeren naar [Afsprakenstelsel iWlz > Applicatie > Diensten > Notificeren en Melden](https://istandaarden.github.io/Afsprakenstelsel-iWlz/current/applicatie/diensten/notificeren-en-melden/)
 
+## 1.2 Waarom overstappen op CloudEvents
 
+Notificaties en meldingen zijn gebeurtenissen: ze melden dat er bij de afzender iets is vastgelegd, gewijzigd, verwijderd of geconstateerd. In het huidige netwerkmodel worden ze verstuurd als GraphQL-mutation. Dat werkt binnen de iWlz, maar het is geen toekomstvaste basis voor een netwerkmodel dat groeit naar meer deelnemers, meer eventtypes en andere domeinen.
+
+### 1.2.1 Beperkingen van de huidige GraphQL-mutation
+
+1. **GraphQL is bedoeld voor raadplegen, niet voor gebeurtenissen.**
+   In het netwerkmodel wordt GraphQL gebruikt om gegevens bij de bron op te vragen. Een mutation is een verzoek aan de ontvanger om iets te wijzigen. Een notificatie is geen opdracht, maar de mededeling dat er bij de afzender iets is gebeurd. Door beide via GraphQL te laten lopen, lopen twee verschillende patronen door elkaar.
+
+2. **Het contract ligt bij de ontvanger.**
+   Elke ontvanger moet een GraphQL-server inrichten met precies hetzelfde schema voor `zendNotificatie` en `zendMelding`. Elke wijziging in dat schema raakt alle deelnemers tegelijk. Bij verbreding naar andere domeinen ontstaat per domein een eigen mutation en een eigen schema, die elke ontvanger die in meerdere domeinen actief is moet ondersteunen.
+
+3. **De identificatie van een bericht ligt bij de ontvanger.**
+   De ontvanger kent pas na ontvangst een `notificatieID` toe. De afzender kan een bericht daardoor niet eenduidig identificeren. Bij een time-out weet de afzender niet of het bericht is aangekomen, en een herhaalde aflevering is voor de ontvanger niet te herkennen als duplicaat.
+
+4. **Er is geen standaard beschrijving van een gebeurtenis.**
+   Afzender, ontvanger, soort gebeurtenis en tijdstip zijn eigen velden met eigen codes, die alleen binnen de iWlz betekenis hebben. Er is geen aansluiting op bestaande tooling voor events, zoals SDK's, gateways en brokers. Leveranciers bouwen deze afhandeling daardoor specifiek voor het netwerkmodel.
+
+5. **Het `eventType` is niet geschikt om op te filteren.**
+   Het huidige `eventType` (bijv. `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`) combineert de gebeurtenis met de ontvanger en kent geen opbouw naar domein en register. Daardoor kan er niet op een groep events geselecteerd of geabonneerd worden.
+
+6. **De berichtvorm is gebonden aan het transport.**
+   Een GraphQL-mutation is een HTTP-verzoek met een antwoord. Als notificaties in de toekomst via een abonnementendienst, een broker of een landelijke notificatievoorziening lopen, moet de berichtvorm opnieuw worden ontworpen.
+
+7. **Het sluit niet aan op de overheidsstandaard.**
+   Het NL GOV profile for CloudEvents staat op de 'Pas toe of leg uit'-lijst van het Forum Standaardisatie. Voor overheidsorganisaties in het netwerkmodel betekent een eigen notificatieformaat dat zij moeten uitleggen waarom zij de standaard niet toepassen.
+
+### 1.2.2 Wat CloudEvents oplevert
+
+| Beperking huidige situatie | Met CloudEvents |
+| --- | --- |
+| Raadplegen en notificeren lopen via hetzelfde patroon | Raadplegen blijft via GraphQL; notificeren en melden krijgen een eigen, daarvoor bedoelde berichtvorm |
+| Contract per ontvanger, per domein | Eén vaste envelop voor alle domeinen; de inhoud krijgt een eigen versie via `dataschema` |
+| Identificatie door de ontvanger | De afzender bepaalt het `id`; dubbele berichten zijn herkenbaar en herhaalde aflevering is veilig (zie [4.3.3](#433-herhaalde-aflevering-en-dubbele-cloudevents)) |
+| Eigen velden en codes | Gestandaardiseerde attributen (`source`, `type`, `time`) die buiten de iWlz begrepen worden, met bestaande tooling |
+| `eventType` zonder structuur | `type` volgens `nl.istandaarden.<domein>.<register>.<event>`, geschikt om op te filteren en te autoriseren |
+| Gebonden aan GraphQL over HTTP | Dezelfde berichtvorm werkt over HTTP, een broker of een andere voorziening |
+| Eigen formaat | Conform het NL GOV-profiel ('Pas toe of leg uit') |
+
+### 1.2.3 Verbreding naar andere domeinen
+
+Het netwerkmodel wordt verbreed naar andere (zorg)domeinen, zoals de iWmo en de iJw. Met CloudEvents gebruiken alle domeinen dezelfde berichtvorm, dezelfde endpoints en dezelfde afspraken over aflevering, response en herhaling. Alleen het domeinsegment in `type` en de eventtypes verschillen. Een aanbieder of leverancier die in meerdere domeinen actief is, bouwt één ontvangstkant. Een register dat in meerdere domeinen wordt gebruikt, kan events volgens de afspraken van elk domein versturen zonder apart koppelvlak.
+
+Omdat het NL GOV-profiel binnen de overheid breed wordt toegepast, is ook uitwisseling met andere overheidsdomeinen een kwestie van afspraken over de inhoud, en niet van een nieuw koppelvlak.
+
+### 1.2.4 Basis voor een abonnementendienst en een eventtypecatalogus
+
+Nu is per eventType vastgelegd wie een notificatie ontvangt. Bij meer deelnemers en meer eventtypes kan niet elke bronhouder zelf blijven bepalen wie welke notificatie krijgt. Daarvoor zijn twee voorzieningen nodig, die nu nog ontbreken:
+
+- **Een abonnementendienst**, waarmee een deelnemer zelf aangeeft welke events hij wil ontvangen. Abonneren gebeurt op de gestandaardiseerde attributen, bijvoorbeeld op alle iWlz-events over het indicatieregister (`nl.istandaarden.iwlz.indicatie.`). Een abonnement geeft geen recht op gegevens: de PEP toetst altijd of daar een grondslag voor is. Met `istdsubscription` legt deze RFC al vast bij welk abonnement een event hoort.
+- **Een eventtypecatalogus**, die op één plek vastlegt welke eventtypes er zijn, wat ze betekenen, welk dataschema erbij hoort en wie ze mag versturen en ontvangen. Dezelfde catalogus is bruikbaar voor de autorisatieregels van de PEP, voor het controleren van abonnementen en voor de documentatie voor leveranciers.
+
+Beide voorzieningen zijn alleen mogelijk als events een vaste, gestandaardiseerde vorm hebben. Deze RFC legt die vorm vast.
+
+### 1.2.5 Overwogen alternatieven
+
+| Alternatief | Waarom niet gekozen |
+| --- | --- |
+| GraphQL-mutation behouden | Zie de beperkingen in 1.2.1; niet toekomstvast bij verbreding |
+| GraphQL subscriptions | Vereist dat de ontvanger een open verbinding met elke bron onderhoudt; niet bedoeld voor aflevering tussen organisaties; geen overheidsstandaard |
+| Eigen REST-webhook met eigen berichtformaat | Lost de koppeling aan GraphQL op, maar blijft een eigen formaat zonder aansluiting op tooling en op de overheidsstandaard |
+
+### 1.2.6 Wat de overstap niet is
+
+CloudEvents is een standaard berichtformaat, geen architectuur. De overstap maakt het netwerkmodel niet vanzelf schaalbaarder en verandert niets aan het raadplegen van gegevens via GraphQL. Notificaties blijven voorlopig punt-tot-punt over HTTP lopen. De overstap legt het gemeenschappelijke fundament (berichtvorm, eventtypes en afspraken over aflevering) waarop een abonnementendienst en een eventtypecatalogus gebouwd kunnen worden, ook over domeinen heen.
 
 # 2. Huidige situatie GraphQL
 
-### Huidige Situatie
+## Huidige Situatie
 
 De structuur van de notificatie bevat verschillende gegevens, zoals de tijdstempel, identificatie van de afzender en ontvanger, het type gebeurtenis, en een lijst met onderwerpen die betrekking hebben op de notificatie. Dit stelt de ontvanger in staat om de relevante informatie te raadplegen.
 
-#### Voorbeeld Notificatie GraphQL
+### Voorbeeld Notificatie GraphQL
 
-**Query:**
+**Mutation:**
 
 ```graphql
+mutation zendNotificatie(
   $afzenderID: String!
   $afzenderIDType: IDTypeEnum!
   $eventType: String!
@@ -150,7 +229,8 @@ HTTP/1.1 200
       "notificatieID": "e2d8c3c2-7453-4948-95c8-de86688461e5"
     }
   }
-  ```
+}
+```
  
 # 3. CloudEvents
 
@@ -169,7 +249,12 @@ Voor gebruik binnen de Nederlandse overheden is er een [NL GOV profile for Cloud
 
 Deze Request for Comment gaat uit van dat profiel en geeft aan hoe de verschillende attributen uit het CloudEvents schema toepast worden in het Netwerkmodel. Het CloudEvents schema kent zowel **verplichte** als **optionele** attributen die deels conditioneel zijn. 
 
-### 3.2.1 Vulling *verplichte* Context Attributes voor iWlz Netwerkmodel
+## 3.3 CloudEvents Netwerkmodel profiel
+
+Hieronder de specificatie van de attributen van het CloudEvents Netwerkmodel profiel.
+
+
+### 3.3.1 Vulling *verplichte* Context Attributes voor iWlz Netwerkmodel
 
 De CloudEvents specificatie kent de volgende [verplichte attributen](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#required-attributes)
 
@@ -180,29 +265,56 @@ De CloudEvents specificatie kent de volgende [verplichte attributen](https://git
 
 Hieronder de specificatie voor gebruik binnen het Netwerkmodel.
 
-#### 3.2.1.1 `id` 
+#### 3.3.1.1 `id`
 
-**id:** De unieke identificatie van de specifieke gebeurtenis (event).
+**Doel**  
+Identificeert de gebeurtenis. De combinatie van `source` en `id` is uniek voor elke afzonderlijke gebeurtenis en is daarmee de sleutel om dubbele CloudEvents te herkennen (zie [4.3.3](#433-herhaalde-aflevering-en-dubbele-cloudevents)).
 
-In het **Netwerkmodel** zal CloudEvents ingezet worden om de diensten Notificeren en Melden te standaardiseren. Een notificatie of melding bevat een `recordID` en `subject` die gelijk blijven voor elke notificatie soort of melding op dat record. Geen van beide id's komen daarmee in aanmerking om gebruikt te worden voor vulling in `id` omdat het CloudEvents met geen van de id's (in combinatie met de source) uniek is te identificeren, wat het doel is van `id`.
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `id` | `String` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
 
-Daarom geldt voor het Netwerkmodel het volgende: 
-  - Het CloudEvents `id` **MOET** daarom gevuld worden met een uniek UUID. In de praktijk zal dit een UUID versie 4 zijn. 
-  - Daarnaast **MOET** er in het CloudEvents een verwijzing opgenomen worden naar het dataschema waarin duidelijk is gemaakt dat het `id` gevuld wordt met een random waarde die niet gebruikt kan worden om het desbetreffende record op te vragen. Hiervoor zal het attribuut `dataschema` worden toegevoegd met de verwijzing naar de uitleg van het onderdeel in het attribuut `data`.
+**Waarde**  
+Een uniek UUID, in de praktijk een UUID versie 4. Bij een herhaalde aflevering van hetzelfde CloudEvent **MOET** hetzelfde `id` worden gebruikt.
 
-Voorbeeld:
+**Toelichting**  
+Een notificatie of melding bevat een `recordID` en `subject` die gelijk blijven voor elke notificatie of melding op dat record. Geen van beide komt daarom in aanmerking als `id`: in combinatie met `source` identificeren ze het CloudEvent niet uniek.
+
+Het NL GOV profile for CloudEvents vraagt dat bij een random `id` de beperkingen daarvan in het `dataschema` beschreven worden. Het schema waarnaar [`dataschema`](#3322-dataschema) verwijst, licht daarom toe dat het `id` een random waarde is die niet gebruikt kan worden om het desbetreffende record op te vragen (zie [3.4 Schema's](#34-schemas)).
+
+**Voorbeeld**
 ```json
-"id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
-"dataschema" : "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json"
-```  
+"id": "e2d8c3c2-7453-4948-95c8-de86688461e5"
+```
 
 Zie [NL GOV profile for CloudEvents - §3.3.1 id](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#id)
 
-#### 3.2.1.2 `source`
+#### 3.3.1.2 `source`
 
-**source:** De bron van de gebeurtenis, in een uniek URN-formaat ([Uniform Resource Name](https://nl.wikipedia.org/wiki/Uniform_resource_name)) dat de afzender identificeert.
+**Doel**  
+Identificeert de context waarin de gebeurtenis is ontstaan: de organisatie die het CloudEvent verstuurt en het register waarin de wijziging plaatsvond, of bij een melding de meldfunctie van de afzender.
 
-In het **Netwerkmodel** zijn momenteel de volgende organisatie-identifiers afgesproken: 
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `source` | `URI-reference` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
+
+**Waarde**  
+Een URN ([Uniform Resource Name](https://nl.wikipedia.org/wiki/Uniform_resource_name)) met de opbouw `urn:nld:<code organisatie-identifier>:<identificatie>:events:<context>`:
+
+1. Vaste waarde: `nld` (verplicht volgens het NL GOV profile for CloudEvents)
+2. Variabele waarde: de code van de organisatie-identifier (zie de tabel hieronder)
+3. Variabele waarde: de unieke ID van de organisatie die het CloudEvent verstuurt
+4. Vaste waarde: `events`
+5. Variabele waarde: de context waarin de gebeurtenis is ontstaan.
+   - Bij een **notificatie**: het register waarin de wijziging heeft plaatsgevonden. Deze waarde **MOET** gelijk zijn aan het register in [`type`](#3314-type).
+     - `indicatie`
+     - `bemiddeling`
+     - `levering`
+   - Bij een **melding**: de vaste waarde `melding`. Het register waarop de melding betrekking heeft, staat in [`type`](#3314-type).
+
+In het **Netwerkmodel** zijn momenteel de volgende organisatie-identifiers afgesproken:
 
 | Code  | Omschrijving                         | Referentie     | Toepassing                            |
 |-------|--------------------------------------|----------------|---------------------------------------|
@@ -211,135 +323,239 @@ In het **Netwerkmodel** zijn momenteel de volgende organisatie-identifiers afges
 | oin   | Organisatie Identificatienummer      | OIN-register   | identificatie CIZ (toekomstig*)       |
 | uzovi | Unieke ZorgVerzekeraarsIdentificatie | UZOVI-register | identificatie Zorgkantoren            |
 
-(zie: [Afsprakenstelsel iWlz > Notificeren en Melden - §2.2.1 Code afzenderIDtype of ontvangerIDType](https://istandaarden.github.io/Afsprakenstelsel-iWlz/current/applicatie/diensten/notificeren-en-melden/#221-code-afzenderidtype-of-ontvangeridtype))
+(zie: [Afsprakenstelsel iWlz > Notificeren en Melden - §2.2.1 Code afzenderIDtype of ontvangerIDType](https://istandaarden.github.io/Afsprakenstelsel-iWlz/current/applicatie/diensten/notificeren-en-melden/#221-code-afzenderidtype-of-ontvangeridtype) en daar ook de toelichting op huidige identificatie van het CIZ op basis van kvk.)
 
-Daarom geldt voor Netwerkmodel het volgende voor de opbouw van de URN voor `source`: `urn:1:2:3:4:5`
-1. Vaste waarde: `nld` (Verplicht volgens NL GOV profile for CloudEvents) 
-2. Variabele waarde: de code van organisatie-identifier zoals hierboven is aangegeven
-3. Variabele waarde: de unieke ID van de organisatie die de CloudEvents verstuurd
-4. Vaste waarde: `events` 
-5. Variabele waarde: Gekoppeld aan afzender. 
-   1. Voor CIZ: `indicatie`
-   2. Voor Zorgkantoor: `bemiddeling`
-   3. Voor Aanbieder: `levering`  
-  *N.b. het is niet toegestaan hier te verwijzen naar een externe data bron. Vandaar geen register.*
+**Toelichting**  
+Een organisatie met meerdere registers gebruikt per notificatie het register waarin de wijziging plaatsvond. De organisatie in `source` moet passen bij de identiteit uit het access token; dat wordt door de PEP gecontroleerd.
 
-Voorbeeld voor CloudEvents vanuit een (zorg-)aanbieder:
+**Voorbeeld**
+
+Notificatie vanuit het leveringsregister van een (zorg)aanbieder:
 ```json
-"source" : "urn:nld:agb:12345678:events:levering"
+"source": "urn:nld:agb:12345678:events:levering"
+```
+
+Melding door een zorgkantoor:
+```json
+"source": "urn:nld:uzovi:5151:events:melding"
 ```
 
 Zie [NL GOV profile for CloudEvents - §3.3.2 source](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#source-0)
 
-#### 3.2.1.3 `specversion` 
+#### 3.3.1.3 `specversion`
 
-**specversion:** De versie van de CloudEvents-specificatie die wordt gebruikt.
+**Doel**  
+Geeft aan welke versie van de CloudEvents-specificatie het CloudEvent volgt.
 
-Vaste *verplichte* waarde: `1.0`
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `specversion` | `String` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
 
+**Waarde**  
+Vaste waarde: `1.0`
+
+**Voorbeeld**
 ```json
 "specversion": "1.0"
 ```
 
 Zie [NL GOV profile for CloudEvents - §3.3.3 specversion](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#specversion)
 
-#### 3.2.1.4 `type`
+#### 3.3.1.4 `type`
 
-**type:** Referentie naar de soort gebeurtenis (event).  
+**Doel**  
+Geeft aan om welke soort gebeurtenis het gaat. Het `type` bepaalt hoe de ontvanger het CloudEvent verwerkt, en is de basis voor autorisatie door de PEP en voor het filteren van en abonneren op events.
 
-In het **netwerkmodel** is `type` afgeleid van het `eventType` van een notificatie of melding. Zo zijn de huidig gedefinieerde notificatie eventtypen direct te gebruiken voor het CloudEvents type. 
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `type` | `String` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
 
-Voorwaarden van het CloudEvents `type`: 
-1. moet opgebouwd worden volgens het [Reverse domain name notation](https://en.wikipedia.org/wiki/Reverse_domain_name_notation) principe. Voor het netwerkmodel zal dit `"nl.istandaarden"` zijn. 
-2. bevat bij voorkeur een verwijzing naar de data source. Voor het netwerkmodel: 
-   - `idr`: Indicatieregister, 
-   - `bmr`: Bemiddelingsregister, 
-   - `lvr`: Leveringsregsiter
-3. bevat een unieke verwijzing naar het soort event. Hier zal een extra namespace aanduiding aan worden toegevoegd in de vorm van `eventtypes`. 
+**Waarde**  
+Opgebouwd volgens het [Reverse domain name notation](https://en.wikipedia.org/wiki/Reverse_domain_name_notation)-principe: `nl.istandaarden.<domein>.<register>.<event>`
+
+1. Vaste waarde: `nl.istandaarden`
+2. Variabele waarde: het **domein** waarvan de afspraken gelden. Voor het netwerkmodel iWlz is dit: `iwlz`.
+3. Variabele waarde: het **register** waarop het event betrekking heeft. Voor het netwerkmodel:
+   - `indicatie`: Indicatieregister
+   - `bemiddeling`: Bemiddelingsregister
+   - `levering`: Leveringsregister
+4. Variabele waarde: het soort **event**, afgeleid van het huidige `eventType` (zie [6. Mapping `eventType` en `type`](#6-mapping-eventtype-en-type)).
+
+**Toelichting**  
+Het domein geeft aan volgens welke afspraken (bijv. de iWlz) het event is opgesteld. Het zegt niet wie eigenaar is van het register: een register kan in meerdere domeinen worden gebruikt. Een notificatie over hetzelfde register volgens de afspraken van een ander domein krijgt een eigen domeinwaarde, bijvoorbeeld `nl.istandaarden.iwmo.indicatie.nieuwe-indicatie`.
+
+Deze opbouw maakt het mogelijk om op prefix te filteren, bijvoorbeeld `nl.istandaarden.iwlz.` voor alle events volgens de iWlz-afspraken, of `nl.istandaarden.iwlz.indicatie.` voor alle iWlz-events die betrekking hebben op het indicatieregister.
 
 > [!CAUTION]
 > 
-> Formeel hoort de ontvanger niet in het CloudEvent-type, dit is in de specificatie van de huidige notificatie eventType wel het geval.
+> Formeel hoort de ontvanger niet in het CloudEvent-type, dit is in de specificatie van de huidige notificatie eventType wel het geval. De mapping van `eventType` naar `type` is daardoor niet één-op-één: eventtypen die alleen in ontvanger verschillen krijgen hetzelfde `type`. De ontvanger wordt vastgelegd in [`istdreceiver`](#3331-istdreceiver).
 
+De volledige mapping van de huidige notificatie-`eventType` en het CloudEvents-`type` staat in [hoofdstuk 6](#6-mapping-eventtype-en-type). CloudEvents-type zal als attribuut worden toegevoegd aan de notificatiebeschrijving.
 
-Voorbeeld op basis van de twee notificaties: 
+**Voorbeeld**
 
+De huidige eventtypen
 ```json
-"eventType" : "NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR",
-"eventType" : "NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER"
+"eventType": "NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR",
+"eventType": "NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER"
 ```
-
-De CloudEvents `type` waarde in het Netwerkmodel zal dan als volgt worden opgebouwd:
+krijgen beide het CloudEvents-type:
 ```json
-"type": "nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie"
+"type": "nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie"
 ```
-
-De volledige mapping van de huidige notificatie-`eventType` en het CloudEvents-`type` staat verderop. CloudEvents-type zal als attribuut worden toegevoegd aan de notificatiebeschrijving. 
 
 Zie [NL GOV profile for CloudEvents - §3.3.4 type](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#type)
 
+### 3.3.2 Vulling *optionele* Context Attributes voor Netwerkmodel
 
-### 3.2.2 Vulling *optionele* Context Attributes voor Netwerkmodel
-
-Naast de verplichte CloudEvents Context Attributes zijn er ook een aantal optionele attributen die **WEL** verplicht zijn voor het Netwerkmodel. Reden is dat de huidige notificatie en melding structuur ondergebracht worden in een CloudEvent. Hiervoor is het nodig gebruik te maken van het attribuut `data`. Met het gebruik van `data` zijn een aantal optionele context attributen verplicht. 
+Naast de verplichte CloudEvents Context Attributes kent de specificatie optionele attributen. Voor het Netwerkmodel is ervoor gekozen een aantal daarvan **VERPLICHT** te stellen. De notificatie en de melding worden in het attribuut `data` meegestuurd. Om die inhoud eenduidig te kunnen verwerken en valideren, en om het tijdstip van aanmaken vast te leggen, zijn de volgende attributen in het Netwerkmodel verplicht.
 
 Het gaat om de volgende attributen:
 - `datacontenttype`
 - `dataschema`
 - `time`
 
-Hieronder volgt de specificatie van de benodigde Context Attributes die daarmee **VERPLICHT** worden in het Netwerkmodel.
+#### 3.3.2.1 `datacontenttype`
 
-#### 3.2.2.1 `datacontenttype`
+**Doel**  
+Geeft het formaat aan van de gegevens in `data`.
 
-**datacontenttype:** Het type van de gegevens die in de data-sectie zijn opgenomen. 
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `datacontenttype` | `String` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel (optioneel in CloudEvents, verplicht in het netwerkmodel) |
 
-In het **Neterkmodel** zijn de notificatie en de melding beide opgesteld als JSON. De waarde voor `datacontenttype` is voor het Netwerkmodel daarom:
+**Waarde**  
+Vaste waarde: `application/json`. De notificatie en de melding zijn in het **Netwerkmodel** beide opgesteld als JSON.
 
+**Voorbeeld**
 ```json
 "datacontenttype": "application/json"
 ```
 
 Zie [NL GOV profile for CloudEvents - §3.4.1 datacontenttype](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#datacontenttype)
 
+#### 3.3.2.2 `dataschema`
 
-#### 3.2.2.2 `dataschema`
+**Doel**  
+Verwijst naar het schema waaraan de gegevens in `data` voldoen, zodat de ontvanger de inhoud kan valideren. Het schema bevat ook de toelichting dat [`id`](#3311-id) een random waarde is zonder documentwaarde, zoals het NL GOV-profiel vraagt.
 
-**dataschema:** Identificeert (de locatie van) het schema waaraan de gegevens in `data` moet voldoen.
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `dataschema` | `URI` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel (optioneel in CloudEvents, verplicht in het netwerkmodel) |
 
-Het is verplicht aanwezig omdat hier een toelichting opgenomen moet worden waarin uitgelegd is dat `id` geen documentwaarde heeft. Er is geen document met de identificatie-waarde uit `id`. (zie ook [`id`](#3211-id))
+**Waarde**  
+De URI van het schema voor een notificatie of van het schema voor een melding (zie [3.4 Schema's](#34-schemas)):
+- notificatie: `https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json`
+- melding: `https://istandaarden.github.io/generiek/cloudevents/v1.0/melding.schema.json`
 
+**Voorbeeld**
+
+Notificatie:
 ```json
-"dataschema" : "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json"
+"dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json"
 ```
 
-**NU** staat de eerste versie van het schema [hier](./cloudevents.schema.json)
+Melding:
+```json
+"dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/melding.schema.json"
+```
 
 Zie [NL GOV profile for CloudEvents - §3.4.2 dataschema](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#dataschema)
 
-#### 3.2.2.3 `time`
+#### 3.3.2.3 `time`
 
-- **time:** De tijd waarop de gebeurtenis heeft plaatsgevonden.
+**Doel**  
+Legt vast op welk moment het CloudEvent is aangemaakt.
 
-In het **Netwerkmodel** toegevoegd om de volgorde van de ontvangen CloudEvents te bepalen. In de huidige specificatie van de notificatie en de melding is `timestamp` gedefinieerd als respectievelijk "Tijdstip waarop de notificatie is aangemaakt", Tijdstip waarop de melding is aangemaakt". Dit kan anders zijn dan het moment waarop de gebeurtenis (bijvoorbeeld de registratie nieuwe indicatie). Daarnaast is in dit RFC ook het voorstel opgenomen om notificaties van hetzelfde type te bundelen in één CloudEvent. 
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `time` | `Timestamp` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel (optioneel in CloudEvents, verplicht in het netwerkmodel) |
 
-De waarde van `time` is daarom gebaseerd op **het moment waarop de CloudEvents is aangemaakt**.
+**Waarde**  
+Het moment waarop het CloudEvent is aangemaakt, als tijdstempel volgens RFC 3339. Milliseconden zijn toegestaan als decimale fractie (bijv. `.123`).
 
-Voorbeeld:
+**Toelichting**  
+In de huidige specificatie van de notificatie en de melding is `timestamp` gedefinieerd als respectievelijk "Tijdstip waarop de notificatie is aangemaakt" en "Tijdstip waarop de melding is aangemaakt". Dit kan anders zijn dan het moment van de gebeurtenis zelf (bijvoorbeeld de registratie van een nieuwe indicatie). Bovendien kan één CloudEvent via `subjectList` betrekking hebben op meerdere records. `time` zegt daarom **niets** over het werkelijke moment van de onderliggende gebeurtenis. Dit sluit aan op het NL GOV-profiel, dat het tijdstip van vastleggen voorschrijft en vraagt de betekenis van `time` te documenteren.
+
+`time` is niet bedoeld om een strikte volgorde van CloudEvents te garanderen. Is dat in de toekomst nodig, dan biedt het NL GOV-profiel daarvoor het attribuut `sequence`.
+
+**Voorbeeld**
 ```json
-"time": "2024-07-02T00:00:00Z"
+"time": "2026-12-08T08:00:00Z"
 ```
-N.b. miliseconden zijn toegestaan mits genoteerd als decimal fraction (.123)
 
 Zie [NL GOV profile for CloudEvents - §3.4.4 time](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#time)
 
-### 3.2.3 Event Data
+### 3.3.3 Extension Context Attributes Netwerkmodel
 
-- **data:** De payload van de gebeurtenis met de relevante metadata.
+Voor de ondersteuning van de benodigde functionaliteit worden de volgende extensie-attributen toegevoegd aan het profiel.
 
-In het **Netwerkmodel** bestaat de Notificatie (of Melding) JSON uit de volgende attributen: 
+Zie [NL GOV profile for CloudEvents - §3.4.5 Extension Context Attributes ](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#extension-context-attributes)
 
-Voorbeeld notificatie: 
+#### 3.3.3.1 `istdreceiver`
+
+**Doel**  
+Identificeert de organisatie voor wie het CloudEvent bestemd is. Dit wijkt bewust af van het uitgangspunt dat een event geen bestemming noemt: in het netwerkmodel worden events punt-tot-punt afgeleverd, de PEP autoriseert op de combinatie van afzender en ontvanger, één endpoint kan voor meerdere organisaties ontvangen, en de inhoud van `data` is per ontvanger bepaald.
+
+**Attribuut**
+| Naam           | Type  | Verplicht                                   |
+| -------------- | ----- | ------------------------------------------- |
+| `istdreceiver` | `URI` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
+
+**Waarde**  
+URN volgens de onderdelen 1 t/m 3 van [`source`](#3312-source): `urn:nld:<code organisatie-identifier>:<identificatie>`.  
+De organisatie-identifier **MOET** een identifier uit de tabel bij `source` zijn.
+
+**Voorbeeld**
+```json
+"istdreceiver": "urn:nld:agb:12345678"
+```
+
+#### 3.3.3.2 `istdsubscription`
+
+**Doel**  
+Identificatie van het abonnement op een vrijwillige notificatie die bij het afsluiten van het abonnement is uitgegeven. Het hoort bij de aflevering en niet bij de inhoud. Daarom onderdeel van de header.
+
+**Attribuut**
+| Naam               | Type     | Verplicht                                   |
+| ------------------ | -------- | ------------------------------------------- |
+| `istdsubscription` | `String` | **MOET** gevuld zijn bij een notificatie die voortkomt uit een abonnement (vrijwillige notificatie). In alle andere gevallen **MAG** het **NIET** aanwezig zijn. |
+
+**Waarde**  
+De abonnementsID die bij het afsluiten van het abonnement is uitgegeven, in de vorm van een UUID.
+
+**Voorbeeld**
+```json
+"istdsubscription": "b3e7a2c4-91f0-4d6b-8a2e-5c7f0d9e1a33"
+```
+
+
+### 3.3.4 Event Data
+
+#### `data`
+
+**Doel**  
+Bevat de inhoud van de notificatie of melding: de records waarop de gebeurtenis betrekking heeft en, bij een melding, de foutcodes en eventueel de melder.
+
+**Attribuut**
+| Naam | Type | Verplicht |
+| ---- | ---- | --------- |
+| `data` | `JSON-object` | **MOET** aanwezig zijn bij elk CloudEvent binnen het netwerkmodel |
+
+**Waarde**  
+Een JSON-object dat voldoet aan het schema waarnaar [`dataschema`](#3322-dataschema) verwijst (zie [3.4 Schema's](#34-schemas)):
+- notificatie: `subjectList` met per item een `subject` en `recordID` (verwijzingen naar records);
+- melding: `subjectList` met per item een `subject` (foutcode) en `recordID` (het record met de fout), en optioneel `melder`.
+
+**Toelichting**  
+In de huidige situatie bestaat de notificatie (of melding) uit het volgende JSON-object.
+
+Huidige notificatie:
 ```json
 {
   "afzenderID": "5050",
@@ -359,27 +575,29 @@ Voorbeeld notificatie:
 
 Dit hele JSON-object *kan* in `data` worden geplaatst, maar dan zitten er een aantal redundante gegevens in het object. 
 
-**JSON-object minmaliseren**
+**JSON-object minimaliseren**
 
 Een aantal van de attributen in het notificatie/melding JSON-object zitten ook al in de CloudEvent-header en kunnen daarom worden vervangen door een CloudEvent-attribuut: 
 
-| Notifictie of Melding attribuut | Vervangen door CloudEvents met |
+| Notificatie of Melding attribuut | Vervangen door CloudEvents met |
 | :------------------------------ | :---------------------------- |
-| `afzenderID`                    | [`source`](#3212-source)      |
-| `afzenderIDType`                | [`source`](#3212-source)      |
-| `eventType`                     | [`type`](#3214-type)          |
-| `ontvangerID`                   | is dit nodig? -> vervallen / edit d.d. 19-11-2026 `nlreceiver` (zie [Note](#aanvulling-na-tao-dd-18-11-2026) verderop)  |
-| `ontvangerIDType`               | is dit nodig? -> vervallen / edit d.d. 19-11-2026 `nlreceiver`   |   
-| `timestamp`                     | [`time`](#3223-time)          |
-| `subjectList`                   | handhaven                     |
-| `subject`                       | handhaven                     |
-| `recordID`                      | handhaven                     |
+| `afzenderID`                    | [`source`](#3312-source)      |
+| `afzenderIDType`                | [`source`](#3312-source)      |
+| `eventType`                     | [`type`](#3314-type)          |
+| `ontvangerID`                   | [`istdreceiver`](#3331-istdreceiver) |
+| `ontvangerIDType`               | [`istdreceiver`](#3331-istdreceiver)   |
+| `ontvangerKenmerk` - vrijwillige notificatie | [`istdsubscription`](#3332-istdsubscription) |
+| `ontvangerKenmerk` - melding | `data.melder` |
+| `timestamp`                     | [`time`](#3323-time)          |
+| `subjectList`                   | `data.subjectList`                     |
+| `subject`                       | `data.subject`                     |
+| `recordID`                      | `data.recordID`                     |
 
-Voorbeeld JSON notificatie-data in CloudEvents op basis van eerder notificatie voorbeeld:
+**Voorbeeld**
+
+Notificatie-data in CloudEvents op basis van het huidige notificatievoorbeeld:
 ```json
 {
-  "ontvangerID": "12345678",
-  "ontvangerIDType": "AGBCODE",
   "subjectList": [
     {
       "subject": "Bemiddeling/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
@@ -396,13 +614,12 @@ Voorbeeld CloudEvents met notificatie-data:
   "id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
   "source": "urn:nld:uzovi:5050:events:bemiddeling",
   "specversion": "1.0",
-  "type": "nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie",
+  "type": "nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie",
+  "istdreceiver": "urn:nld:agb:12345678",
   "datacontenttype": "application/json",
-  "dataschema": "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json",
-  "time": "2024-07-02T00:00:00Z",
+  "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json",
+  "time": "2026-12-08T08:00:00Z",
   "data": {
-    "ontvangerID": "12345678",
-    "ontvangerIDType": "AGB",
     "subjectList": [
       {
         "subject": "Bemiddeling/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
@@ -413,47 +630,75 @@ Voorbeeld CloudEvents met notificatie-data:
 }
 ```
 
-> [!NOTE]
-> #### **Aanvulling na TAO d.d. 18-11-2026**
-> 
-> Tijdens het TAO is kort de noodzaak voor het behouden van de ontvanger informatie (ontvangerID en ontvangerIDType). Daaruit >  bleek al dat er een voorkeur is voor het behouden ervan. Daarom deze aanvulling zodat deze alvast in de review kan worden > meegenomen. 
-> 
-> Ontvanger informatie behouden via een CloudEvents Extension:
-> - context attribute: `nlreceiver`
-> - aanduiding: `urn`  definitie zoals `source`
->   - volgt de opbouw van [`source`](#3212-source) onderdelen 1,2 en 3
->     1. vaste waarde: `nld`
->     2. identificatie code
->     3. identificatie
->   - Bijvoorbeeld: `"nlreceiver": "urn:nld:agb:12345678"`
-> - `source` = de afzender
-> - `nlreceiver` = de ontvanger
-> 
-> Het CloudEvents voorbeeld met notificatie-data van hierboven wordt dan:  
-> ```json
-> {
->   "id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
->   "source": "urn:nld:uzovi:5050:events:bemiddeling",
->   "specversion": "1.0",
->   "type": "nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie",
->   "nlreceiver": "urn:nld:agb:12345678",
->   "datacontenttype": "application/json",
->   "dataschema": "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json",
->   "time": "2024-07-02T00:00:00Z",
->   "data": {
->     "subjectList": [
->       {
->         "subject": "Bemiddeling/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
->         "recordID": "Bemiddelingspecificatie/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6"
->       }
->     ]
->   }
-> }
-> ```
-> 
-> N.b. de ontvanger (receiver) krijgt de prefix `nl` om aan te geven dat dit geen onderdeel is het formele CloudEvents profiel >  maar een extensie is binnen Nederland.
+Voorbeeld CloudEvents Netwerkmodel voor een vrijwillige notificatie:
+
+```json
+{
+  "id": "6f1c2a9e-3b7d-4e0a-9c55-2d8f1e4b7a10",
+  "source": "urn:nld:kvk:62253778:events:indicatie",
+  "specversion": "1.0",
+  "type": "nl.istandaarden.iwlz.indicatie.nieuwe-indicatie",
+  "istdreceiver": "urn:nld:uzovi:5151",
+  "istdsubscription": "b3e7a2c4-91f0-4d6b-8a2e-5c7f0d9e1a33",
+  "datacontenttype": "application/json",
+  "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json",
+  "time": "2026-12-08T08:00:00.123Z",
+  "data": {
+    "subjectList": [
+      {
+        "subject": "WlzIndicatie/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
+        "recordID": "WlzIndicatie/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6"
+      }
+    ]
+  }
+}
+```
+
+Voorbeeld CloudEvents Netwerkmodel voor een foutmelding:
+
+```json
+{
+  "id": "0a4d8e2f-7c13-4b6a-b9d1-8e3f5a2c6d47",
+  "source": "urn:nld:uzovi:5151:events:melding",
+  "specversion": "1.0",
+  "type": "nl.istandaarden.iwlz.indicatie.foutmelding",
+  "istdreceiver": "urn:nld:kvk:62253778",
+  "datacontenttype": "application/json",
+  "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/melding.schema.json",
+  "time": "2026-12-08T08:00:00Z",
+  "data": {
+    "subjectList": [
+      {
+        "subject": "IRG0012",
+        "recordID": "WlzIndicatie/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6"
+      }
+    ]
+  }
+}
+```
 
 Zie [NL GOV profile for CloudEvents - §4 Event Data](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/#event-data)
+
+
+## 3.4 Schema's
+
+Voor notificeren en melden in het Netwerkmodel zijn vier JSON-schema's gedefinieerd: één schema voor het volledige CloudEvent (de envelop), één met gedeelde definities en twee dataschema's waarnaar het attribuut `dataschema` verwijst.
+
+| Bestand | Wat het doet |
+|---|---|
+| [`cloudevents.schema.json`](https://istandaarden.github.io/generiek/cloudevents/v1.0/cloudevents.schema.json) | Het schema voor de envelop, het volledige CloudEvent. Daarin staan alle attributen en de extensies `istdreceiver` en `istdsubscription`. Aan het `type` ziet het schema of het om een melding of een notificatie gaat, en kiest dan het juiste schema voor `data` en de juiste regels voor `source`. Andere attributen zijn niet toegestaan. |
+| [`common.schema.json`](https://istandaarden.github.io/generiek/cloudevents/v1.0/common.schema.json) | De gedeelde definities: UUID, de URN van een organisatie, de opbouw van `source` en `type`, een verwijzing naar een record en een foutcode. Hier staat ook de toelichting dat de `id` random is, zoals het NL GOV-profiel vraagt. |
+| [`notificatie.schema.json`](https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json) | De inhoud van `data` bij een notificatie: alleen `subjectList`, met verwijzingen naar records. |
+| [`melding.schema.json`](https://istandaarden.github.io/generiek/cloudevents/v1.0/melding.schema.json) | De inhoud van `data` bij een melding: `subjectList` met foutcodes, en optioneel `melder`. |
+
+De schema's worden gepubliceerd in een versiemap (`v1.0`). Een gepubliceerde versiemap wordt niet meer gewijzigd. Een niet-compatibele wijziging krijgt een nieuwe versiemap en daarmee een nieuwe URI.
+
+Niet alle regels zijn in een schema te controleren. Dat het register in `source` bij een notificatie gelijk is aan het register in `type`, en dat `source` en `istdreceiver` passen bij de identiteit uit het access token, wordt door de PEP gecontroleerd.
+
+
+
+
+
 
 # 4. Verzending
 
@@ -465,6 +710,8 @@ Daarnaast is HTTP Protocol Binding ook de aanbevolen methode voor de NL-GOV prof
 
 De CloudEvents worden verzonden in **Structured Content Mode**. Hierbij zitten de metadata (de CloudEvents-attributen) en de data (de notificatie of melding) samen in de HTTP-body als één JSON-object. 
 
+Met de keuze van **Structured Content Mode** is er de mogelijkheid meerdere CloudEvents te bundelen in één HTTP-actie. (zie [4.2.2 application/cloudevents-batch+json](#422-applicationcloudevents-batchjson)). Dit is met **binary content mode** niet mogelijk.
+
 Zie [http protocol binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#32-structured-content-mode)
 
 ## 4.2 Content-Type
@@ -473,28 +720,27 @@ Het `Content-type` is bij Structured Content Mode:
   - `application/cloudevents+json` 
   - `application/cloudevents-batch+json`
 
-### 4.2.1 `cloudevents+json`
+### 4.2.1 `application/cloudevents+json`
 
 Bij het gebruik van `Content-Type`: `application/cloudevents+json` bevat het CloudEvents één notificatie of melding gebeurtenis (van hetzelfde type) voor één ontvanger. De ontvanger is bijvoorbeeld één zorgkantoor of één (zorg)aanbieder. Dit sluit aan bij de huidige werking van notificeren en melden in het netwerkmodel. Een CloudEvents gaat naar één ontvanger (resource-endpoint). De inhoud van het data attribuut hoort alleen bij die ontvanger. 
 
-Bijvoorbeeld Zorgkantoor 5050 stuurt een notificatie aan Zorgaanbieder AGB01 over 2 nieuwe bemiddeingspecificaties voor die zorgaanbieder (niet-normatief): 
+Bijvoorbeeld zorgkantoor 5050 stuurt een notificatie aan zorgaanbieder 12345678 over een nieuwe bemiddelingspecificatie voor die zorgaanbieder (niet-normatief): 
 
 ```http
 POST /webhook HTTP/1.1
-Host: resource.end.point.zorgaanbiederAGB01
+Host: resource.end.point.zorgaanbieder12345678
 Content-Type: application/cloudevents+json
 
 {
   "id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
   "source": "urn:nld:uzovi:5050:events:bemiddeling",
   "specversion": "1.0",
-  "type": "nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie",
+  "type": "nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie",
+  "istdreceiver": "urn:nld:agb:12345678",
   "datacontenttype": "application/json",
-  "dataschema": "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json",
-  "time": "2024-07-02T00:00:00Z",
+  "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json",
+  "time": "2026-12-08T08:00:00Z",
   "data": {
-    "ontvangerID": "12345678",
-    "ontvangerIDType": "AGB",
     "subjectList": [
       {
         "subject": "Bemiddeling/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
@@ -503,24 +749,18 @@ Content-Type: application/cloudevents+json
     ]
   }
 }
-
 ```
 
-### 4.2.2 `application/cloudevents-batch+json` (toekomstig?)
-
-> [!IMPORTANT]
-> In de eerste release van de CloudEvents zal batch **NIET** ondersteund worden. Hier zijn aanvullende afspraken voor nodig.
->
-> Voor de volledigheid is dit wel toegevoegd aan deze RFC met een mogelijke toepassing.
+### 4.2.2 `application/cloudevents-batch+json`
 
 Een voordeel van Structured Content Mode is dat dit het mogelijk maakt om meerdere notificaties (CloudEvents) aan dezelfde ontvanger (endpoint) te bundelen in één HTTP actie. Dit kan een efficiëntie voordeel geven.
 
 Bijvoorbeeld voor een zorgaanbieder registreert het zorgkantoor twee nieuwe bemiddelingspecificaties en wijzigt een bemiddelingspecificatie (onder een andere Bemiddeling). 
 
 Voorbeeld met batch CloudEvent: 
-```json
+```http
 POST /webhook HTTP/1.1
-Host: resource.end.point.zorgaanbieders01en02
+Host: resource.end.point.zorgaanbieder12345678
 Content-Type: application/cloudevents-batch+json
 
 [
@@ -528,13 +768,12 @@ Content-Type: application/cloudevents-batch+json
     "id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
     "source": "urn:nld:uzovi:5050:events:bemiddeling",
     "specversion": "1.0",
-    "type": "nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie",
+    "type": "nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie",
+    "istdreceiver": "urn:nld:agb:12345678",
     "datacontenttype": "application/json",
-    "dataschema": "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json",
-    "time": "2024-07-02T00:00:00Z",
+    "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json",
+    "time": "2026-12-08T08:00:00Z",
     "data": {
-      "ontvangerID": "12345678",
-      "ontvangerIDType": "AGB",
       "subjectList": [
         {
           "subject": "Bemiddeling/ef88ce35-58fa-4e6d-ac7a-6e298dd211d6",
@@ -548,16 +787,15 @@ Content-Type: application/cloudevents-batch+json
     }
   },
   {
-    "id": "e2d8c3c2-7453-4948-95c8-de86688461e5",
+    "id": "7c9b1f3e-2a4d-4e8b-9f61-0d5c3a7e2b94",
     "source": "urn:nld:uzovi:5050:events:bemiddeling",
     "specversion": "1.0",
-    "type": "nl.istandaarden.eventtypes.bmr.gewijzigde-bemiddelingspecificatie",
+    "type": "nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie",
+    "istdreceiver": "urn:nld:agb:12345678",
     "datacontenttype": "application/json",
-    "dataschema": "https://github.com/iStandaarden/generiek/blob/main/cloudevents/v1.json",
-    "time": "2024-07-02T00:00:01Z",
+    "dataschema": "https://istandaarden.github.io/generiek/cloudevents/v1.0/notificatie.schema.json",
+    "time": "2026-12-08T08:00:01Z",
     "data": {
-      "ontvangerID": "12345678",
-      "ontvangerIDType": "AGB",
       "subjectList": [
         {
           "subject": "Bemiddeling/df24f57e-143f-4e11-ae37-c14ee42ab8bc",
@@ -567,10 +805,9 @@ Content-Type: application/cloudevents-batch+json
     }
   }
 ]
-
 ``` 
 
-De zorgaanbieder ontvangt hiermee twee notificaties.
+De zorgaanbieder ontvangt hiermee twee notificaties. Elk CloudEvent in de batch heeft een eigen `id`.
 
 
 ## 4.3 Response
@@ -578,7 +815,7 @@ De zorgaanbieder ontvangt hiermee twee notificaties.
 De CloudEvents HTTP-binding specificatie schrijft geen specifieke response methode voor en wijst daarvoor naar de gebruikelijke HTTP-conventies. 
 
 > [!WARNING]
-> De hier beschreven response geldt voor de resource-server. Het verkeer verloopt altijd via een PEP. De PEP die controleert op de autorisatie kan ook een afzonderlijke HTTP response genereren. Bijvoorbeeld als de verzender niet gerechtigd is het type notificatie te versturen (Bijvoorbeeld het zorgkantoor verstuurd een notificatie met betrekking tot een nieuwe indicatie). De mogelijk HTTP response vanuit de PEP op een CloudEvents zal in een andere RFC met betrekking tot autorisatie en de introductie van AuthZEN worden beschreven.
+> De hier beschreven response geldt voornamelijk voor de resource-server. Het verkeer verloopt altijd via een PEP. De PEP die controleert op de autorisatie kan ook een afzonderlijke HTTP response genereren. Bijvoorbeeld als de verzender niet gerechtigd is het type notificatie te versturen (Bijvoorbeeld het zorgkantoor verstuurt een notificatie met betrekking tot een nieuwe indicatie). De mogelijk HTTP response vanuit de PEP op een CloudEvents zal in een andere RFC met betrekking tot autorisatie en de introductie van AuthZEN worden beschreven.
 > 
 
 
@@ -586,18 +823,13 @@ De CloudEvents HTTP-binding specificatie schrijft geen specifieke response metho
 
 Net als bij de GraphQL-mutation levert de succesvolle **AFLEVERING** van een CloudEvents bij het resource-endpoint een geldige situatie. 
 
-De response bij een succesvolle aflevering op het endpoint van de ontvanger is:
+De response bij een succesvolle aflevering op het endpoint van de ontvanger is bij voorkeur:
 
-```http
-HTTP/1.1 200 OK
-Content-Length: 0
-```
-of
 ```http
 HTTP/1.1 204 No Content
 ```
+Maar **ELKE** `HTTP 2xx` geldt als een bevestiging van de succesvolle ontvangst.
 
-Daarmee is de ontvangst van de notificatie BEVESTIGD.
 
 **Huidige implementatie**
 
@@ -615,38 +847,68 @@ Voorbeeld succesvol response op GraphQL notificatie:
 }
 ```
 
-In het geval van de op CloudEvents gebaseerde notificatie zit de `notificatieID` al in de POST body als [`id`](#3211-id). De bepaling van de identificatie verschuift daarmee naar de verzender in plaats van de ontvanger!
+In het geval van de op CloudEvents gebaseerde notificatie zit de `notificatieID` al in de POST body als [`id`](#3311-id). De bepaling van de identificatie verschuift daarmee naar de verzender in plaats van de ontvanger!
 
 
 
 
 ### 4.3.2 Ongeldige situatie
 
-In het geval dat het CloudEvents niet succesvol is ontvangen of kan worden geinterpreteerd, stuurt de Resource-server afhankelijk van de een `4xx` of `500` HTTP status-code.
+In het geval dat het CloudEvent niet succesvol is ontvangen of niet kan worden geïnterpreteerd, volgt afhankelijk van de situatie een `4xx`- of `5xx`-statuscode. Enkele responses kunnen afkomstig zijn van de PEP of een andere tussenliggende component in plaats van de resource-server (bijvoorbeeld `401`, `403`, `502` en `504`).
 
-| Situatie                                                                                    | Gebruikelijke code                                |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Body is ongeldige JSON / mist verplichte attributen (`id`, `source`, `type`, `specversion`) | `400 Bad Request`                                 |
-| Content-type wordt niet geaccepteerd                                                        | `415 Unsupported Media Type`                      |
-| Authenticatie ontbreekt/incorrect                                                           | `401 Unauthorized / 403 Forbidden`                |
-| Endpoint bestaat niet                                                                       | `404 Not Found`                                   |
-| Ontvanger tijdelijk overbelast                                                              | `429 Too Many Requests / 503 Service Unavailable` |
-| Interne verwerkingsfout                                                                     | `500 Internal Server Error`                       |
+| Response                     | Betekenis                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `400 Bad Request`            | CloudEvent is ongeldig (bijv. geen geldige JSON of verplicht attribuut ontbreekt)  |
+| `401 Unauthorized`           | Authenticatie ontbreekt of is ongeldig (bijv. verlopen access token)               |
+| `403 Forbidden`              | Verzender is niet bevoegd dit CloudEvent te versturen                              |
+| `404 Not Found`              | Endpoint bestaat niet                                                              |
+| `415 Unsupported Media Type` | Content-Type wordt niet ondersteund                                                |
+| `429 Too Many Requests`      | Ontvanger krijgt tijdelijk te veel verzoeken                                       |
+| `500 Internal Server Error`  | Onverwachte fout bij de ontvanger                                                  |
+| `502 Bad Gateway`            | Tussenliggende component kreeg geen geldig antwoord van de ontvanger               |
+| `503 Service Unavailable`    | Ontvanger is tijdelijk niet beschikbaar (bijv. onderhoud of overbelasting)         |
+| `504 Gateway Timeout`        | Tussenliggende component kreeg niet op tijd antwoord van de ontvanger              |
 
+
+### 4.3.3 Herhaalde aflevering en dubbele CloudEvents
+
+Een verzender weet niet altijd of een CloudEvent is aangekomen, bijvoorbeeld bij een time-out. De verzender biedt het CloudEvent dan opnieuw aan. Daardoor kan een ontvanger hetzelfde CloudEvent meer dan eens ontvangen. Om dit veilig te laten verlopen gelden in het Netwerkmodel de volgende afspraken.
+
+**Verzender**
+- Bij een herhaalde poging **MOET** de verzender exact hetzelfde CloudEvent versturen, met dezelfde `id` en `source`.
+- Een nieuwe `id` **MAG ALLEEN** gebruikt worden voor een nieuwe gebeurtenis.
+
+**Ontvanger**
+- Een ontvanger **MOET** een CloudEvent met een combinatie van `source` en `id` die al eerder is ontvangen, behandelen als duplicaat.
+- Op een duplicaat antwoordt de ontvanger met een succescode (`2xx`), zonder het CloudEvent opnieuw te verwerken.
+- De ontvanger **MOET** de ontvangen combinaties van `source` en `id` minimaal [termijn, bijv. 7 dagen] bewaren om duplicaten te herkennen.
+
+**Wanneer opnieuw proberen**
+
+| Response                                         | Opnieuw proberen? |
+| ------------------------------------------------ | ----------------- |
+| `2xx`                                            | Nee, afgeleverd   |
+| Geen response / time-out                         | Ja                |
+| `429 Too Many Requests`                          | Ja, na de tijd in de `Retry-After`-header indien aanwezig |
+| `500`, `502`, `503`, `504`                       | Ja                |
+| `400`, `401`, `403`, `404`, `415`                | Nee, eerst de oorzaak oplossen |
+
+
+Herhaalde pogingen gebeuren met een oplopende wachttijd tussen de pogingen (exponential back-off), tot maximaal [aantal pogingen / periode]. Is het CloudEvent daarna nog niet afgeleverd, dan [vervolgactie, bijv. signalering bij de verzender].
 
 # 5. Implementatie
 
-**Veranderingen bij de overstap naar CloudEvents**
+De beschrijving van de implementatie van of overgang naar CloudEvents is GEEN onderdeel van deze Request for Comment. Dit zal onderdeel zijn van het wijzigingsverzoek voor in gebruikname van CloudEvents in het Netwerkmodel. 
 
-Bij de overstap van het huidige GraphQL-systeem naar CloudEvents voor het verzenden van notificaties zullen er verschillende veranderingen plaatsvinden. Onder andere:
+In het kort hieronder een aantal benodigde veranderingen (niet volledig):
 
 1. GraphQL mutation vervangen met CloudEvents (envelop)
    1. eventType in de notificatie vervangen met CloudEvent.type
    2. timestamp in de notificatie vervangen met CloudEvent.time
 2. GraphQL server endpoint vervangen door CloudEvents endpoint. Nu worden de notificaties en meldingen (vermoedelijk) aan het register endpoint verzonden. 
-3. Als een notificatieID of meldingID nodig blijkt dan moet de CloudEvents body daarop aangepast worden
+3. Als een notificatieID of meldingID apart nodig blijkt dan moet de CloudEvents body daarop aangepast worden
 
-
+Wanneer de implementatiestrategie is bepaald zal de lijst verder aangevuld worden.
 
 
 # 6. Mapping `eventType` en `type`
@@ -656,66 +918,68 @@ Notificatie eventtype : CloudEvents type
 ## 6.1 Vanuit Bemiddelingsregister:
 | Notificatie eventtype                                          | CloudEvents type                                                                   |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`             | `nl.istandaarden.eventtypes.bmr.gewijzigde-bemiddelingspecificatie`               |
-| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`               | `nl.istandaarden.eventtypes.bmr.gewijzigde-bemiddelingspecificatie`               |
-| `GEWIJZIGDE_OVERDRACHT_ZORGKANTOOR`                            | `nl.istandaarden.eventtypes.bmr.gewijzigde-overdracht`                            |
-| `GEWIJZIGDE_REGIEHOUDER_ZORGAANBIEDER`                         | `nl.istandaarden.eventtypes.bmr.gewijzigde-regiehouder`                           |
-| `GEWIJZIGDE_REGIEHOUDER_ZORGKANTOOR`                           | `nl.istandaarden.eventtypes.bmr.gewijzigde-regiehouder`                           |
-| `INFORMATIEVE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`           | `nl.istandaarden.eventtypes.bmr.informatieve-bemiddelingspecificatie`             |
-| `INFORMATIEVE_GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`  | `nl.istandaarden.eventtypes.bmr.informatieve-gewijzigde-bemiddelingspecificatie`  |
-| `INFORMATIEVE_NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`      | `nl.istandaarden.eventtypes.bmr.informatieve-nieuwe-bemiddelingspecificatie`      |
-| `INFORMATIEVE_VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR` | `nl.istandaarden.eventtypes.bmr.informatieve-verwijderde-bemiddelingspecificatie` |
-| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`                 | `nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie`                   |
-| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`                   | `nl.istandaarden.eventtypes.bmr.nieuwe-bemiddelingspecificatie`                   |
-| `NIEUWE_OVERDRACHT_ZORGKANTOOR`                                | `nl.istandaarden.eventtypes.bmr.nieuwe-overdracht`                                |
-| `NIEUWE_REGIEHOUDER_ZORGAANBIEDER`                             | `nl.istandaarden.eventtypes.bmr.nieuwe-regiehouder`                               |
-| `NIEUWE_REGIEHOUDER_ZORGKANTOOR`                               | `nl.istandaarden.eventtypes.bmr.nieuwe-regiehouder`                               |
-| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`            | `nl.istandaarden.eventtypes.bmr.verwijderde-bemiddelingspecificatie`              |
-| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`              | `nl.istandaarden.eventtypes.bmr.verwijderde-bemiddelingspecificatie`              |
-| `VERWIJDERDE_OVERDRACHT_ZORGKANTOOR`                           | `nl.istandaarden.eventtypes.bmr.verwijderde-overdracht`                           |
-| `VERWIJDERDE_REGIEHOUDER_ZORGAANBIEDER`                        | `nl.istandaarden.eventtypes.bmr.verwijderde-regiehouder`                          |
-| `VERWIJDERDE_REGIEHOUDER_ZORGKANTOOR`                          | `nl.istandaarden.eventtypes.bmr.verwijderde-regiehouder`                          |
+| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`             | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`                     |
+| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`               | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`                     |
+| `GEWIJZIGDE_OVERDRACHT_ZORGKANTOOR`                            | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-overdracht`                                  |
+| `GEWIJZIGDE_REGIEHOUDER_ZORGAANBIEDER`                         | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                                 |
+| `GEWIJZIGDE_REGIEHOUDER_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                                 |
+| `INFORMATIEVE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`           | `nl.istandaarden.iwlz.bemiddeling.informatieve-bemiddelingspecificatie`                   |
+| `INFORMATIEVE_GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.bemiddeling.informatieve-gewijzigde-bemiddelingspecificatie`        |
+| `INFORMATIEVE_NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.bemiddeling.informatieve-nieuwe-bemiddelingspecificatie`            |
+| `INFORMATIEVE_VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR` | `nl.istandaarden.iwlz.bemiddeling.informatieve-verwijderde-bemiddelingspecificatie`       |
+| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`                 | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                         |
+| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                         |
+| `NIEUWE_OVERDRACHT_ZORGKANTOOR`                                | `nl.istandaarden.iwlz.bemiddeling.nieuwe-overdracht`                                      |
+| `NIEUWE_REGIEHOUDER_ZORGAANBIEDER`                             | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                                     |
+| `NIEUWE_REGIEHOUDER_ZORGKANTOOR`                               | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                                     |
+| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`            | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`                    |
+| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`              | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`                    |
+| `VERWIJDERDE_OVERDRACHT_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.verwijderde-overdracht`                                 |
+| `VERWIJDERDE_REGIEHOUDER_ZORGAANBIEDER`                        | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                                |
+| `VERWIJDERDE_REGIEHOUDER_ZORGKANTOOR`                          | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                                |
 
 
 ## 6.2 Vanuit Indicatieregister:
 | Notificatie eventtype                         | CloudEvents type                                                  |
 | --------------------------------------------- | ---------------------------------------------------------------- |
-| `GEWIJZIGDE_INDICATIE_ZORGKANTOOR`            | `nl.istandaarden.eventtypes.idr.gewijzigde-indicatie`            |
-| `GEWIJZIGDE_VERVALLENGELDIGHEID_ZORGKANTOOR`  | `nl.istandaarden.eventtypes.idr.gewijzigde-vervallengeldigheid`  |
-| `NIEUWE_INDICATIE_ZORGKANTOOR`                | `nl.istandaarden.eventtypes.idr.nieuwe-indicatie`                |
-| `NIEUWE_VERVALLENGELDIGHEID_ZORGKANTOOR`      | `nl.istandaarden.eventtypes.idr.nieuwe-vervallengeldigheid`      |
-| `VERWIJDERDE_INDICATIE_ZORGKANTOOR`           | `nl.istandaarden.eventtypes.idr.verwijderde-indicatie`           |
-| `VERWIJDERDE_VERVALLENGELDIGHEID_ZORGKANTOOR` | `nl.istandaarden.eventtypes.idr.verwijderde-vervallengeldigheid` |
+| `GEWIJZIGDE_INDICATIE_ZORGKANTOOR`            | `nl.istandaarden.iwlz.indicatie.gewijzigde-indicatie`                  |
+| `GEWIJZIGDE_VERVALLENGELDIGHEID_ZORGKANTOOR`  | `nl.istandaarden.iwlz.indicatie.gewijzigde-vervallengeldigheid`        |
+| `NIEUWE_INDICATIE_ZORGKANTOOR`                | `nl.istandaarden.iwlz.indicatie.nieuwe-indicatie`                      |
+| `NIEUWE_VERVALLENGELDIGHEID_ZORGKANTOOR`      | `nl.istandaarden.iwlz.indicatie.nieuwe-vervallengeldigheid`            |
+| `VERWIJDERDE_INDICATIE_ZORGKANTOOR`           | `nl.istandaarden.iwlz.indicatie.verwijderde-indicatie`                 |
+| `VERWIJDERDE_VERVALLENGELDIGHEID_ZORGKANTOOR` | `nl.istandaarden.iwlz.indicatie.verwijderde-vervallengeldigheid`       |
 
 ## 6.3 Vanuit Leveringsregister:
 | Notificatie eventtype                        | CloudEvents type                                                |
 | -------------------------------------------- | --------------------------------------------------------------- |
-| `GEWIJZIGD_AFSTEL_ZORGKANTOOR`               | `nl.istandaarden.eventtypes.lvr.gewijzigd-afstel`               |
-| `GEWIJZIGDE_BEHANDELINGPERIODE_ZORGKANTOOR`  | `nl.istandaarden.eventtypes.lvr.gewijzigde-behandelingperiode`  |
-| `GEWIJZIGDE_LEVERINGPERIODE_ZORGKANTOOR`     | `nl.istandaarden.eventtypes.lvr.gewijzigde-leveringperiode`     |
-| `GEWIJZIGDE_UITSTELPERIODE_ZORGKANTOOR`      | `nl.istandaarden.eventtypes.lvr.gewijzigde-uitstelperiode`      |
-| `NIEUW_AFSTEL_ZORGKANTOOR`                   | `nl.istandaarden.eventtypes.lvr.nieuw-afstel`                   |
-| `NIEUW_VERZOEK_ZORGKANTOOR`                  | `nl.istandaarden.eventtypes.lvr.nieuw-verzoek`                  |
-| `NIEUW_VERZOEKAANBIEDER_AANBIEDER`           | `nl.istandaarden.eventtypes.lvr.nieuw-verzoekaanbieder`         |
-| `NIEUWE_BEHANDELINGPERIODE_ZORGKANTOOR`      | `nl.istandaarden.eventtypes.lvr.nieuwe-behandelingperiode`      |
-| `NIEUWE_LEVERINGPERIODE_ZORGKANTOOR`         | `nl.istandaarden.eventtypes.lvr.nieuwe-leveringperiode`         |
-| `NIEUWE_UITSTELPERIODE_ZORGKANTOOR`          | `nl.istandaarden.eventtypes.lvr.nieuwe-uitstelperiode`          |
-| `VERWIJDERD_AFSTEL_ZORGKANTOOR`              | `nl.istandaarden.eventtypes.lvr.verwijderd-afstel`              |
-| `VERWIJDERDE_BEHANDELINGPERIODE_ZORGKANTOOR` | `nl.istandaarden.eventtypes.lvr.verwijderde-behandelingperiode` |
-| `VERWIJDERDE_LEVERINGPERIODE_ZORGKANTOOR`    | `nl.istandaarden.eventtypes.lvr.verwijderde-leveringperiode`    |
-| `VERWIJDERDE_UITSTELPERIODE_ZORGKANTOOR`     | `nl.istandaarden.eventtypes.lvr.verwijderde-uitstelperiode`     |
+| `GEWIJZIGD_AFSTEL_ZORGKANTOOR`               | `nl.istandaarden.iwlz.levering.gewijzigd-afstel`                     |
+| `GEWIJZIGDE_BEHANDELINGPERIODE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.levering.gewijzigde-behandelingperiode`        |
+| `GEWIJZIGDE_LEVERINGPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.gewijzigde-leveringperiode`           |
+| `GEWIJZIGDE_UITSTELPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.gewijzigde-uitstelperiode`            |
+| `NIEUW_AFSTEL_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.levering.nieuw-afstel`                         |
+| `NIEUW_VERZOEK_ZORGKANTOOR`                  | `nl.istandaarden.iwlz.levering.nieuw-verzoek`                        |
+| `NIEUW_VERZOEKAANBIEDER_AANBIEDER`           | `nl.istandaarden.iwlz.levering.nieuw-verzoekaanbieder`               |
+| `NIEUWE_BEHANDELINGPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.nieuwe-behandelingperiode`            |
+| `NIEUWE_LEVERINGPERIODE_ZORGKANTOOR`         | `nl.istandaarden.iwlz.levering.nieuwe-leveringperiode`               |
+| `NIEUWE_UITSTELPERIODE_ZORGKANTOOR`          | `nl.istandaarden.iwlz.levering.nieuwe-uitstelperiode`                |
+| `VERWIJDERD_AFSTEL_ZORGKANTOOR`              | `nl.istandaarden.iwlz.levering.verwijderd-afstel`                    |
+| `VERWIJDERDE_BEHANDELINGPERIODE_ZORGKANTOOR` | `nl.istandaarden.iwlz.levering.verwijderde-behandelingperiode`       |
+| `VERWIJDERDE_LEVERINGPERIODE_ZORGKANTOOR`    | `nl.istandaarden.iwlz.levering.verwijderde-leveringperiode`          |
+| `VERWIJDERDE_UITSTELPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.verwijderde-uitstelperiode`           |
 
 ## 6.4 iWlz foutmelding
 | Melding eventType | CloudEvents type |
 | :--- | :--- |
-| `IWLZFOUTMELDING` | `nl.istandaarden.eventtypes.iwlzfoutmelding` |
+| `IWLZFOUTMELDING` | `nl.istandaarden.iwlz.indicatie.foutmelding` |
+| `IWLZFOUTMELDING` | `nl.istandaarden.iwlz.bemiddeling.foutmelding` |
+| `IWLZFOUTMELDING` | `nl.istandaarden.iwlz.levering.foutmelding` |
+
+Een foutmelding gaat van de raadpleger naar de bronhouder van het record waarin de fout is geconstateerd. Het register in `type` is het register van dat record (zie `recordID`). Een foutmelding op een indicatie aan het CIZ krijgt daarmee `nl.istandaarden.iwlz.indicatie.foutmelding`.
 
 # 7. Referenties
 
 - [NL-GOV profile for CloudEvents](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/)
 - [Guidelines for NL-GOV profile CloudEvents 1.0](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/guidelines/)
-- [HTTP Protocol Binding for CloudEvents - Version 1.0.1](https://github.com/cloudevents/spec/blob/v1.0.1/http-protocol-binding.md)
+- [HTTP Protocol Binding for CloudEvents - Version 1.0.2](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md)
 - [CloudEvents.io](https://cloudevents.io/)
 - [CloudEvents spec](https://github.com/cloudevents/spec)
-
-
