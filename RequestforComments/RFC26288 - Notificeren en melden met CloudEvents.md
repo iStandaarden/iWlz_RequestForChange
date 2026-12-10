@@ -12,7 +12,9 @@ De notificaties en meldingen worden op dit moment via GraphQL geregeld zoals bes
 
 ### Beoogde situatie
 
-Deze RFC beschrijft de overstap van het huidige GraphQL-formaat voor notificaties en meldingen naar CloudEvents, een open standaard voor het beschrijven van events, volgens het NL GOV-profiel voor CloudEvents. Een gestandaardiseerd berichtformaat maakt notificeren en melden eenduidiger en beter uitwisselbaar, ook bij verbreding van het netwerkmodel naar andere (zorg)domeinen zoals de iWmo. Daarnaast legt het de basis voor een abonnementendienst en een notificatiecatalogus, die nu nog ontbreken in het netwerkmodel.
+Notificaties en meldingen worden verstuurd als CloudEvent, volgens het NL GOV-profiel voor CloudEvents. Dat is een open standaard voor het beschrijven van events. Deze RFC legt vast hoe dat profiel in het netwerkmodel wordt toegepast: de vulling van de attributen, de eventtypes, de schema's voor de inhoud, het transport via HTTP en de afspraken over response en herhaalde aflevering. Raadplegen blijft via GraphQL lopen.
+
+Een gestandaardiseerd berichtformaat maakt notificeren en melden eenduidiger en beter uitwisselbaar, ook als het netwerkmodel wordt verbreed naar andere (zorg)domeinen zoals de iWmo. Het legt ook de basis voor een abonnementendienst en een eventtypecatalogus, die het netwerkmodel nu nog niet heeft. Hoe en wanneer de overgang van GraphQL naar CloudEvents plaatsvindt, valt buiten deze RFC en wordt uitgewerkt in een wijzigingsverzoek.
 
 ### Status RFC
 
@@ -34,7 +36,7 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
     - [1.2.3 Verbreding naar andere domeinen](#123-verbreding-naar-andere-domeinen)
     - [1.2.4 Basis voor een abonnementendienst en een eventtypecatalogus](#124-basis-voor-een-abonnementendienst-en-een-eventtypecatalogus)
     - [1.2.5 Overwogen alternatieven](#125-overwogen-alternatieven)
-    - [1.2.6 Wat de overstap niet is](#126-wat-de-overstap-niet-is)
+    - [1.2.6 Wat de keuze voor CloudEvents niet is](#126-wat-de-keuze-voor-cloudevents-niet-is)
 - [2. Huidige situatie GraphQL](#2-huidige-situatie-graphql)
   - [Huidige Situatie](#huidige-situatie-1)
     - [Voorbeeld Notificatie GraphQL](#voorbeeld-notificatie-graphql)
@@ -162,9 +164,9 @@ Beide voorzieningen zijn alleen mogelijk als events een vaste, gestandaardiseerd
 | GraphQL subscriptions | Vereist dat de ontvanger een open verbinding met elke bron onderhoudt; niet bedoeld voor aflevering tussen organisaties; geen overheidsstandaard |
 | Eigen REST-webhook met eigen berichtformaat | Lost de koppeling aan GraphQL op, maar blijft een eigen formaat zonder aansluiting op tooling en op de overheidsstandaard |
 
-### 1.2.6 Wat de overstap niet is
+### 1.2.6 Wat de keuze voor CloudEvents niet is
 
-CloudEvents is een standaard berichtformaat, geen architectuur. De overstap maakt het netwerkmodel niet vanzelf schaalbaarder en verandert niets aan het raadplegen van gegevens via GraphQL. Notificaties blijven voorlopig punt-tot-punt over HTTP lopen. De overstap legt het gemeenschappelijke fundament (berichtvorm, eventtypes en afspraken over aflevering) waarop een abonnementendienst en een eventtypecatalogus gebouwd kunnen worden, ook over domeinen heen.
+CloudEvents is een standaard berichtformaat, geen architectuur. De keuze maakt het netwerkmodel niet vanzelf schaalbaarder en verandert niets aan het raadplegen van gegevens via GraphQL. Notificaties blijven voorlopig punt-tot-punt over HTTP lopen. De keuze legt het gemeenschappelijke fundament (berichtvorm, eventtypes en afspraken over aflevering) waarop een abonnementendienst en een eventtypecatalogus gebouwd kunnen worden, ook over domeinen heen.
 
 # 2. Huidige situatie GraphQL
 
