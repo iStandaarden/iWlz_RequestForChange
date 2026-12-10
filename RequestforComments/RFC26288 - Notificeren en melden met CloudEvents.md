@@ -57,8 +57,8 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
     - [3.3.4 Event Data](#334-event-data)
       - [3.3.4.1 `data`](#3341-data)
   - [3.4 Schema's](#34-schemas)
-- [4. Verzending](#4-verzending)
-  - [4.1 HTTP-transport](#41-http-transport)
+- [4. Transport](#4-transport)
+  - [4.1 Structured Content Mode](#41-structured-content-mode)
   - [4.2 Content-Type](#42-content-type)
     - [4.2.1 `application/cloudevents+json`](#421-applicationcloudeventsjson)
     - [4.2.2 `application/cloudevents-batch+json`](#422-applicationcloudevents-batchjson)
@@ -66,6 +66,7 @@ Volg deze link naar issue [#288](https://github.com/iStandaarden/iWlz_RequestFor
     - [4.3.1 Geldige situatie](#431-geldige-situatie)
     - [4.3.2 Ongeldige situatie](#432-ongeldige-situatie)
     - [4.3.3 Herhaalde aflevering en dubbele CloudEvents](#433-herhaalde-aflevering-en-dubbele-cloudevents)
+    - [4.3.4 Response bij een batch](#434-response-bij-een-batch)
 - [5. Implementatie](#5-implementatie)
   - [5.1 Wat verandert](#51-wat-verandert)
   - [5.2 Uitgangspunten voor de overgang](#52-uitgangspunten-voor-de-overgang)
@@ -704,25 +705,54 @@ Niet alle regels zijn in een schema te controleren. Dat het register in `source`
 
 
 
-# 4. Verzending
+# 4. Transport
 
-In het **Netwerkmodel** volgen we al GraphQL over HTTP. De huidige notificaties en meldingen zijn op basis van GraphQL en verlopen dus over HTTP. De laagdrempeligste keuze voor de inzet van CloudEvents is daarom transport over **HTTP**.  
+In het **Netwerkmodel** lopen de huidige notificaties en meldingen als GraphQL over HTTP. De laagdrempeligste keuze voor CloudEvents is daarom ook transport over **HTTP**. De HTTP Protocol Binding is bovendien de aanbevolen binding van het NL GOV profile for CloudEvents.
 
-Daarnaast is HTTP Protocol Binding ook de aanbevolen methode voor de NL-GOV profile CloudEvents.
+Binnen het Netwerkmodel geldt:
 
-## 4.1 HTTP-transport
+- CloudEvents **MOETEN** worden verzonden volgens de [HTTP Protocol Binding for CloudEvents 1.0.2](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md).
+- Andere protocol bindings (zoals AMQP, MQTT of Kafka) worden in deze RFC niet gebruikt.
+- Een CloudEvent **MOET** worden verzonden als HTTP `POST` naar het endpoint van de ontvanger.
 
-De CloudEvents worden verzonden in **Structured Content Mode**. Hierbij zitten de metadata (de CloudEvents-attributen) en de data (de notificatie of melding) samen in de HTTP-body als één JSON-object. 
+## 4.1 Structured Content Mode
 
-Met de keuze van **Structured Content Mode** is er de mogelijkheid meerdere CloudEvents te bundelen in één HTTP-actie. (zie [4.2.2 application/cloudevents-batch+json](#422-applicationcloudevents-batchjson)). Dit is met **binary content mode** niet mogelijk.
+De HTTP Protocol Binding kent twee manieren om een CloudEvent te versturen:
 
-Zie [http protocol binding](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#32-structured-content-mode)
+| Content mode | Context attributes | Data |
+| --- | --- | --- |
+| Binary | In HTTP-headers (`ce-id`, `ce-source`, `ce-type`, …) | In de HTTP-body |
+| Structured | Samen met `data` in de HTTP-body, als één JSON-object | In de HTTP-body |
+
+Binnen het Netwerkmodel geldt:
+
+- Een verzender **MOET** CloudEvents versturen in **Structured Content Mode**, met het [JSON Event Format](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/formats/json-format.md) in UTF-8.
+- Een verzender **MAG NIET** de **Binary Content Mode** gebruiken.
+- Een verzender **MAG GEEN** `ce-`-headers meesturen. De CloudEvents-specificatie staat die in Structured Content Mode toe, maar binnen het Netwerkmodel worden ze vooralsnog uitgesloten. Anders staan de attributen dubbel in het bericht, kunnen ze van elkaar verschillen, en zou ook de PEP de `ce-`-headers moeten kunnen ondersteunen.
+- Een ontvanger **MOET** alleen de HTTP-body gebruiken als bron voor de context attributes. Eventuele `ce-`-headers **MOETEN** worden genegeerd.
+- Een ontvanger **MOET** een verzoek in Binary Content Mode (herkenbaar aan een `Content-Type` dat niet begint met `application/cloudevents`) weigeren met `415 Unsupported Media Type`.
+
+**Waarom Structured Content Mode**
+
+1. **Eén bericht, één plek.** Het volledige CloudEvent staat in de body. De body kan in zijn geheel worden gevalideerd tegen [`cloudevents.schema.json`](#34-schemas), en kan in zijn geheel worden gelogd, ondertekend en bewaard. Er staat geen informatie in headers die onderweg kan wegvallen of wijzigen.
+2. **Eenduidig voor de PEP.** De PEP autoriseert op `source`, `type` en `istdreceiver` (zie [5.3](#53-randvoorwaarden)). In Structured Content Mode staan die altijd op dezelfde plek, ongeacht het gebruikte endpoint of de gebruikte proxy.
+3. **Bundelen is mogelijk.** Alleen in Structured Content Mode kunnen meerdere CloudEvents in één HTTP-verzoek worden verstuurd (zie [4.2.2](#422-applicationcloudevents-batchjson)). In Binary Content Mode kan dat niet.
+4. **Onafhankelijk van het transport.** Het CloudEvent in de body heeft dezelfde vorm als het later via een broker of een abonnementendienst loopt. Bij Binary Content Mode moet de vertaling van headers per protocol opnieuw worden afgesproken.
+
+Zie [HTTP Protocol Binding - §3.2 Structured Content Mode](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/bindings/http-protocol-binding.md#32-structured-content-mode)
 
 ## 4.2 Content-Type
 
-Het `Content-type` is bij Structured Content Mode:  
-  - `application/cloudevents+json` 
-  - `application/cloudevents-batch+json`
+De HTTP-header `Content-Type` **MOET** een van de volgende waarden hebben:
+
+| `Content-Type` | Inhoud van de body |
+| --- | --- |
+| `application/cloudevents+json` | Precies één CloudEvent (JSON-object) |
+| `application/cloudevents-batch+json` | Een of meer CloudEvents (JSON-array) |
+
+De parameter `charset=UTF-8` **MAG** worden toegevoegd. Andere waarden van `Content-Type` (zoals `application/json`) **MOETEN** worden geweigerd met `415 Unsupported Media Type`.
+
+Let op: `Content-Type` (HTTP-header, de vorm van het hele bericht) is iets anders dan [`datacontenttype`](#3321-datacontenttype) (attribuut in het CloudEvent, de vorm van `data`, altijd `application/json`).
 
 ### 4.2.1 `application/cloudevents+json`
 
@@ -758,6 +788,12 @@ Content-Type: application/cloudevents+json
 ### 4.2.2 `application/cloudevents-batch+json`
 
 Een voordeel van Structured Content Mode is dat dit het mogelijk maakt om meerdere notificaties (CloudEvents) aan dezelfde ontvanger (endpoint) te bundelen in één HTTP actie. Dit kan een efficiëntie voordeel geven.
+
+Bij bundelen geldt:
+
+- Alle CloudEvents in een batch **MOETEN** dezelfde `istdreceiver` hebben.
+- Een lege batch (`[]`) **MAG NIET** worden verstuurd.
+- Een ontvanger die bundelen (nog) niet ondersteunt, antwoordt met `415 Unsupported Media Type` (zie [4.3.4](#434-response-bij-een-batch)). Of bundelen in de eerste release wordt ondersteund, is een open punt (zie [5.4](#54-open-punten-voor-het-wijzigingsverzoek)).
 
 Bijvoorbeeld voor een zorgaanbieder registreert het zorgkantoor twee nieuwe bemiddelingspecificaties en wijzigt een bemiddelingspecificatie (onder een andere Bemiddeling). 
 
@@ -818,6 +854,8 @@ De zorgaanbieder ontvangt hiermee twee notificaties. Elk CloudEvent in de batch 
 
 De CloudEvents HTTP-binding specificatie schrijft geen specifieke response methode voor en wijst daarvoor naar de gebruikelijke HTTP-conventies. 
 
+De responses gelden voor beide content-typen. Bij `application/cloudevents-batch+json` geldt één response voor de hele batch; de aanvullende afspraken daarvoor staan in [4.3.4](#434-response-bij-een-batch).
+
 De hier beschreven response geldt voornamelijk voor de resource-server. Het verkeer verloopt altijd via een PEP. De PEP die controleert op de autorisatie kan ook een afzonderlijke HTTP response genereren. Bijvoorbeeld als de verzender niet gerechtigd is het type notificatie te versturen (Bijvoorbeeld het zorgkantoor verstuurt een notificatie met betrekking tot een nieuwe indicatie). De mogelijk HTTP response vanuit de PEP op een CloudEvents zal in een andere RFC met betrekking tot autorisatie en de introductie van AuthZEN worden beschreven.
 
 
@@ -864,7 +902,8 @@ In het geval dat het CloudEvent niet succesvol is ontvangen of niet kan worden g
 | `401 Unauthorized`           | Authenticatie ontbreekt of is ongeldig (bijv. verlopen access token)               |
 | `403 Forbidden`              | Verzender is niet bevoegd dit CloudEvent te versturen                              |
 | `404 Not Found`              | Endpoint bestaat niet                                                              |
-| `415 Unsupported Media Type` | Content-Type wordt niet ondersteund                                                |
+| `413 Content Too Large`      | Het verzoek is te groot (bijv. een batch met te veel CloudEvents)                  |
+| `415 Unsupported Media Type` | Content-Type wordt niet ondersteund (bijv. Binary Content Mode of `application/json`) |
 | `429 Too Many Requests`      | Ontvanger krijgt tijdelijk te veel verzoeken                                       |
 | `500 Internal Server Error`  | Onverwachte fout bij de ontvanger                                                  |
 | `502 Bad Gateway`            | Tussenliggende component kreeg geen geldig antwoord van de ontvanger               |
@@ -893,10 +932,40 @@ Een verzender weet niet altijd of een CloudEvent is aangekomen, bijvoorbeeld bij
 | Geen response / time-out                         | Ja                |
 | `429 Too Many Requests`                          | Ja, na de tijd in de `Retry-After`-header indien aanwezig |
 | `500`, `502`, `503`, `504`                       | Ja                |
-| `400`, `401`, `403`, `404`, `415`                | Nee, eerst de oorzaak oplossen |
+| `400`, `401`, `403`, `404`                       | Nee, eerst de oorzaak oplossen |
+| `413 Content Too Large`                          | Niet als dezelfde batch. Wel opnieuw in kleinere batches of als losse CloudEvents (zie [4.3.4](#434-response-bij-een-batch)) |
+| `415 Unsupported Media Type`                     | Nee, eerst de oorzaak oplossen. Uitzondering: een batch die niet wordt ondersteund, wordt opnieuw verstuurd als losse CloudEvents (zie [4.3.4](#434-response-bij-een-batch)) |
 
 
 Herhaalde pogingen gebeuren met een oplopende wachttijd tussen de pogingen (exponential back-off), tot maximaal [aantal pogingen / periode]. Is het CloudEvent daarna nog niet afgeleverd, dan [vervolgactie, bijv. signalering bij de verzender].
+
+### 4.3.4 Response bij een batch
+
+Bij `application/cloudevents-batch+json` geeft de ontvanger één HTTP-response voor alle CloudEvents in de batch. De CloudEvents HTTP-binding kent geen response per CloudEvent. Binnen het Netwerkmodel geldt daarom **alles-of-niets**:
+
+- Een `2xx` **MOET** betekenen dat **alle** CloudEvents in de batch zijn afgeleverd. Bij voorkeur is dat `204 No Content`, net als bij een los CloudEvent.
+- Kan de ontvanger één of meer CloudEvents in de batch niet accepteren, dan **MOET** de ontvanger met een `4xx` of `5xx` antwoorden. De hele batch geldt dan als niet afgeleverd.
+- Een ontvanger **MAG GEEN** response per CloudEvent teruggeven (bijv. `207 Multi-Status`).
+
+**Autorisatie door de PEP**
+
+- De PEP **MOET** elk CloudEvent in de batch controleren op `source`, `type` en `istdreceiver`, niet alleen het eerste.
+- Is de verzender voor één CloudEvent in de batch niet bevoegd, dan **MOET** de PEP de hele batch weigeren met `403 Forbidden`.
+
+**Opnieuw aanbieden**
+
+- Na een `4xx` (na herstel van de oorzaak) of `5xx` biedt de verzender de batch opnieuw aan, met dezelfde `id` en `source` per CloudEvent (zie [4.3.3](#433-herhaalde-aflevering-en-dubbele-cloudevents)).
+- Heeft de ontvanger een deel van de CloudEvents al verwerkt, dan herkent de ontvanger die bij de nieuwe poging als duplicaat. Zo gaat er niets verloren en wordt niets dubbel verwerkt.
+- Een verzender **MAG** een batch bij een nieuwe poging opsplitsen in kleinere batches of losse CloudEvents. De `id` en `source` van elk CloudEvent blijven daarbij gelijk.
+
+**Bijzondere responses bij een batch**
+
+| Response | Betekenis bij een batch | Actie verzender |
+| --- | --- | --- |
+| `413 Content Too Large` | De batch is te groot | Opnieuw versturen in kleinere batches of als losse CloudEvents |
+| `415 Unsupported Media Type` | De ontvanger ondersteunt bundelen (nog) niet | Opnieuw versturen als losse CloudEvents met `application/cloudevents+json` |
+
+Het maximale aantal CloudEvents per batch is een open punt (zie [5.4](#54-open-punten-voor-het-wijzigingsverzoek)).
 
 # 5. Implementatie
 
@@ -904,7 +973,7 @@ De implementatiestrategie en de planning van de overgang naar CloudEvents zijn *
 
 ## 5.1 Wat verandert
 
-1. De GraphQL-mutations `zendNotificatie` en `zendMelding` worden vervangen door een CloudEvent (structured content mode, `application/cloudevents+json`).
+1. De GraphQL-mutations `zendNotificatie` en `zendMelding` worden vervangen door een CloudEvent (structured content mode, `application/cloudevents+json` of `application/cloudevents-batch+json`).
 2. Het GraphQL-endpoint waarop notificaties en meldingen nu als mutation worden ontvangen, wordt vervangen door een endpoint dat CloudEvents ontvangt via HTTP POST. Het raadplegen van gegevens blijft via GraphQL verlopen.
 3. De velden van de huidige notificatie en melding gaan over naar CloudEvents-attributen volgens de mappingtabel in [3.3.4](#334-event-data):
    - `afzenderID`/`afzenderIDType` naar `source`;
@@ -932,6 +1001,7 @@ De implementatiestrategie en de planning van de overgang naar CloudEvents zijn *
 
 - De bewaartermijn voor ontvangen combinaties van `source` en `id`, het maximale aantal herhaalde pogingen en de vervolgactie daarna (zie [4.3.3](#433-herhaalde-aflevering-en-dubbele-cloudevents)).
 - Of het bundelen van CloudEvents (`application/cloudevents-batch+json`, zie [4.2.2](#422-applicationcloudevents-batchjson)) in de eerste release wordt ondersteund.
+- Het maximale aantal CloudEvents per batch (of de maximale omvang van een batch), waarboven een ontvanger met `413 Content Too Large` antwoordt (zie [4.3.4](#434-response-bij-een-batch)).
 - Het moment waarop het CIZ overgaat van `kvk` naar `oin` als organisatie-identifier, en de gevolgen daarvan voor `source`, `istdreceiver` en de autorisatieregels.
 
 
@@ -940,56 +1010,56 @@ De implementatiestrategie en de planning van de overgang naar CloudEvents zijn *
 Mapping Notificatie `eventtype` : CloudEvents `type` 
 
 ## 6.1 Vanuit Bemiddelingsregister:
-| Notificatie eventtype                                          | CloudEvents type                                                                   |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`             | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`                     |
-| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`               | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`                     |
-| `GEWIJZIGDE_OVERDRACHT_ZORGKANTOOR`                            | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-overdracht`                                  |
-| `GEWIJZIGDE_REGIEHOUDER_ZORGAANBIEDER`                         | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                                 |
-| `GEWIJZIGDE_REGIEHOUDER_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                                 |
-| `INFORMATIEVE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`           | `nl.istandaarden.iwlz.bemiddeling.informatieve-bemiddelingspecificatie`                   |
-| `INFORMATIEVE_GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.bemiddeling.informatieve-gewijzigde-bemiddelingspecificatie`        |
-| `INFORMATIEVE_NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.bemiddeling.informatieve-nieuwe-bemiddelingspecificatie`            |
-| `INFORMATIEVE_VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR` | `nl.istandaarden.iwlz.bemiddeling.informatieve-verwijderde-bemiddelingspecificatie`       |
-| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`                 | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                         |
-| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                         |
-| `NIEUWE_OVERDRACHT_ZORGKANTOOR`                                | `nl.istandaarden.iwlz.bemiddeling.nieuwe-overdracht`                                      |
-| `NIEUWE_REGIEHOUDER_ZORGAANBIEDER`                             | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                                     |
-| `NIEUWE_REGIEHOUDER_ZORGKANTOOR`                               | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                                     |
-| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`            | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`                    |
-| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`              | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`                    |
-| `VERWIJDERDE_OVERDRACHT_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.verwijderde-overdracht`                                 |
-| `VERWIJDERDE_REGIEHOUDER_ZORGAANBIEDER`                        | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                                |
-| `VERWIJDERDE_REGIEHOUDER_ZORGKANTOOR`                          | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                                |
+| Notificatie eventtype                                          | CloudEvents type                                                                    |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`             | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`               |
+| `GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`               | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-bemiddelingspecificatie`               |
+| `GEWIJZIGDE_OVERDRACHT_ZORGKANTOOR`                            | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-overdracht`                            |
+| `GEWIJZIGDE_REGIEHOUDER_ZORGAANBIEDER`                         | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                           |
+| `GEWIJZIGDE_REGIEHOUDER_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.gewijzigde-regiehouder`                           |
+| `INFORMATIEVE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`           | `nl.istandaarden.iwlz.bemiddeling.informatieve-bemiddelingspecificatie`             |
+| `INFORMATIEVE_GEWIJZIGDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.bemiddeling.informatieve-gewijzigde-bemiddelingspecificatie`  |
+| `INFORMATIEVE_NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.bemiddeling.informatieve-nieuwe-bemiddelingspecificatie`      |
+| `INFORMATIEVE_VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR` | `nl.istandaarden.iwlz.bemiddeling.informatieve-verwijderde-bemiddelingspecificatie` |
+| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`                 | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                   |
+| `NIEUWE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.bemiddeling.nieuwe-bemiddelingspecificatie`                   |
+| `NIEUWE_OVERDRACHT_ZORGKANTOOR`                                | `nl.istandaarden.iwlz.bemiddeling.nieuwe-overdracht`                                |
+| `NIEUWE_REGIEHOUDER_ZORGAANBIEDER`                             | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                               |
+| `NIEUWE_REGIEHOUDER_ZORGKANTOOR`                               | `nl.istandaarden.iwlz.bemiddeling.nieuwe-regiehouder`                               |
+| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGAANBIEDER`            | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`              |
+| `VERWIJDERDE_BEMIDDELINGSPECIFICATIE_ZORGKANTOOR`              | `nl.istandaarden.iwlz.bemiddeling.verwijderde-bemiddelingspecificatie`              |
+| `VERWIJDERDE_OVERDRACHT_ZORGKANTOOR`                           | `nl.istandaarden.iwlz.bemiddeling.verwijderde-overdracht`                           |
+| `VERWIJDERDE_REGIEHOUDER_ZORGAANBIEDER`                        | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                          |
+| `VERWIJDERDE_REGIEHOUDER_ZORGKANTOOR`                          | `nl.istandaarden.iwlz.bemiddeling.verwijderde-regiehouder`                          |
 
 
 ## 6.2 Vanuit Indicatieregister:
-| Notificatie eventtype                         | CloudEvents type                                                  |
+| Notificatie eventtype                         | CloudEvents type                                                 |
 | --------------------------------------------- | ---------------------------------------------------------------- |
-| `GEWIJZIGDE_INDICATIE_ZORGKANTOOR`            | `nl.istandaarden.iwlz.indicatie.gewijzigde-indicatie`                  |
-| `GEWIJZIGDE_VERVALLENGELDIGHEID_ZORGKANTOOR`  | `nl.istandaarden.iwlz.indicatie.gewijzigde-vervallengeldigheid`        |
-| `NIEUWE_INDICATIE_ZORGKANTOOR`                | `nl.istandaarden.iwlz.indicatie.nieuwe-indicatie`                      |
-| `NIEUWE_VERVALLENGELDIGHEID_ZORGKANTOOR`      | `nl.istandaarden.iwlz.indicatie.nieuwe-vervallengeldigheid`            |
-| `VERWIJDERDE_INDICATIE_ZORGKANTOOR`           | `nl.istandaarden.iwlz.indicatie.verwijderde-indicatie`                 |
-| `VERWIJDERDE_VERVALLENGELDIGHEID_ZORGKANTOOR` | `nl.istandaarden.iwlz.indicatie.verwijderde-vervallengeldigheid`       |
+| `GEWIJZIGDE_INDICATIE_ZORGKANTOOR`            | `nl.istandaarden.iwlz.indicatie.gewijzigde-indicatie`            |
+| `GEWIJZIGDE_VERVALLENGELDIGHEID_ZORGKANTOOR`  | `nl.istandaarden.iwlz.indicatie.gewijzigde-vervallengeldigheid`  |
+| `NIEUWE_INDICATIE_ZORGKANTOOR`                | `nl.istandaarden.iwlz.indicatie.nieuwe-indicatie`                |
+| `NIEUWE_VERVALLENGELDIGHEID_ZORGKANTOOR`      | `nl.istandaarden.iwlz.indicatie.nieuwe-vervallengeldigheid`      |
+| `VERWIJDERDE_INDICATIE_ZORGKANTOOR`           | `nl.istandaarden.iwlz.indicatie.verwijderde-indicatie`           |
+| `VERWIJDERDE_VERVALLENGELDIGHEID_ZORGKANTOOR` | `nl.istandaarden.iwlz.indicatie.verwijderde-vervallengeldigheid` |
 
 ## 6.3 Vanuit Leveringsregister:
-| Notificatie eventtype                        | CloudEvents type                                                |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| `GEWIJZIGD_AFSTEL_ZORGKANTOOR`               | `nl.istandaarden.iwlz.levering.gewijzigd-afstel`                     |
-| `GEWIJZIGDE_BEHANDELINGPERIODE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.levering.gewijzigde-behandelingperiode`        |
-| `GEWIJZIGDE_LEVERINGPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.gewijzigde-leveringperiode`           |
-| `GEWIJZIGDE_UITSTELPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.gewijzigde-uitstelperiode`            |
-| `NIEUW_AFSTEL_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.levering.nieuw-afstel`                         |
-| `NIEUW_VERZOEK_ZORGKANTOOR`                  | `nl.istandaarden.iwlz.levering.nieuw-verzoek`                        |
-| `NIEUW_VERZOEKAANBIEDER_AANBIEDER`           | `nl.istandaarden.iwlz.levering.nieuw-verzoekaanbieder`               |
-| `NIEUWE_BEHANDELINGPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.nieuwe-behandelingperiode`            |
-| `NIEUWE_LEVERINGPERIODE_ZORGKANTOOR`         | `nl.istandaarden.iwlz.levering.nieuwe-leveringperiode`               |
-| `NIEUWE_UITSTELPERIODE_ZORGKANTOOR`          | `nl.istandaarden.iwlz.levering.nieuwe-uitstelperiode`                |
-| `VERWIJDERD_AFSTEL_ZORGKANTOOR`              | `nl.istandaarden.iwlz.levering.verwijderd-afstel`                    |
-| `VERWIJDERDE_BEHANDELINGPERIODE_ZORGKANTOOR` | `nl.istandaarden.iwlz.levering.verwijderde-behandelingperiode`       |
-| `VERWIJDERDE_LEVERINGPERIODE_ZORGKANTOOR`    | `nl.istandaarden.iwlz.levering.verwijderde-leveringperiode`          |
-| `VERWIJDERDE_UITSTELPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.verwijderde-uitstelperiode`           |
+| Notificatie eventtype                        | CloudEvents type                                               |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| `GEWIJZIGD_AFSTEL_ZORGKANTOOR`               | `nl.istandaarden.iwlz.levering.gewijzigd-afstel`               |
+| `GEWIJZIGDE_BEHANDELINGPERIODE_ZORGKANTOOR`  | `nl.istandaarden.iwlz.levering.gewijzigde-behandelingperiode`  |
+| `GEWIJZIGDE_LEVERINGPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.gewijzigde-leveringperiode`     |
+| `GEWIJZIGDE_UITSTELPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.gewijzigde-uitstelperiode`      |
+| `NIEUW_AFSTEL_ZORGKANTOOR`                   | `nl.istandaarden.iwlz.levering.nieuw-afstel`                   |
+| `NIEUW_VERZOEK_ZORGKANTOOR`                  | `nl.istandaarden.iwlz.levering.nieuw-verzoek`                  |
+| `NIEUW_VERZOEKAANBIEDER_AANBIEDER`           | `nl.istandaarden.iwlz.levering.nieuw-verzoekaanbieder`         |
+| `NIEUWE_BEHANDELINGPERIODE_ZORGKANTOOR`      | `nl.istandaarden.iwlz.levering.nieuwe-behandelingperiode`      |
+| `NIEUWE_LEVERINGPERIODE_ZORGKANTOOR`         | `nl.istandaarden.iwlz.levering.nieuwe-leveringperiode`         |
+| `NIEUWE_UITSTELPERIODE_ZORGKANTOOR`          | `nl.istandaarden.iwlz.levering.nieuwe-uitstelperiode`          |
+| `VERWIJDERD_AFSTEL_ZORGKANTOOR`              | `nl.istandaarden.iwlz.levering.verwijderd-afstel`              |
+| `VERWIJDERDE_BEHANDELINGPERIODE_ZORGKANTOOR` | `nl.istandaarden.iwlz.levering.verwijderde-behandelingperiode` |
+| `VERWIJDERDE_LEVERINGPERIODE_ZORGKANTOOR`    | `nl.istandaarden.iwlz.levering.verwijderde-leveringperiode`    |
+| `VERWIJDERDE_UITSTELPERIODE_ZORGKANTOOR`     | `nl.istandaarden.iwlz.levering.verwijderde-uitstelperiode`     |
 
 ## 6.4 iWlz foutmelding
 | Melding eventType | CloudEvents type |
